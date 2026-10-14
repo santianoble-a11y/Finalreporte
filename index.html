@@ -1,0 +1,1860 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>CDR Explorer — Análisis de Reportes Telefónicos</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js" crossorigin="anonymous"></script>
+<style>
+:root{--bg:#0b0e13;--panel:#12161e;--panel2:#171c26;--line:#232b38;--line2:#2e3949;--tx:#cfd8e3;--tx2:#8ea0b5;--tx3:#5c6b80;--amber:#ffb020;--red:#ff4757;--cyan:#22d3ee;--green:#34d399;--lila:#a78bfa;--pink:#f472b6;--mono:'JetBrains Mono',Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--tx);font:13px/1.45 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#2a3442;border-radius:5px}
+button{font:inherit;color:inherit;cursor:pointer;background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:6px 12px}
+button:hover{border-color:var(--amber);color:var(--amber)}
+button.primary{background:var(--amber);color:#14100a;font-weight:600;border-color:var(--amber)}
+input,select,textarea{background:#0d1118;border:1px solid var(--line2);color:var(--tx);border-radius:6px;padding:5px 8px;font:inherit;font-size:12px}
+textarea{width:100%;min-height:160px;font-family:var(--mono);font-size:11px;resize:vertical}
+.mono{font-family:var(--mono)}
+.obj{color:var(--green)!important}
+#errBox{display:none;position:fixed;top:0;left:0;right:0;z-index:3500;background:#4a0e14;color:#ffb8c0;border-bottom:2px solid var(--red);padding:8px 14px;font:11.5px var(--mono);max-height:130px;overflow:auto}
+#loader{position:fixed;inset:0;background:radial-gradient(1200px 600px at 50% -10%,#16202e,var(--bg) 60%);display:flex;align-items:center;justify-content:center;z-index:4000;overflow:auto}
+.loader-box{width:min(760px,94vw);text-align:center;padding:14px 0}
+.logo{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:4px}
+h1.brand{font-size:25px;letter-spacing:4px;font-weight:700}h1.brand b{color:var(--amber)}
+.sub{color:var(--tx2);letter-spacing:1px;font-size:11.5px;margin-bottom:10px}
+#stSelf{font-family:var(--mono);font-size:11px;margin-bottom:10px;padding:5px 10px;border-radius:8px;display:inline-block}
+#stSelf.ok{background:rgba(52,211,153,.12);color:var(--green)}
+#stSelf.bad{background:rgba(255,71,87,.12);color:var(--red)}
+.ltabs{display:flex;gap:6px;justify-content:center;margin-bottom:10px;flex-wrap:wrap}
+.ltab.on{background:var(--amber);color:#14100a;font-weight:600;border-color:var(--amber)}
+.lpane{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:left}
+.lpane h4{font-size:12px;margin-bottom:6px;color:var(--amber);text-transform:uppercase;letter-spacing:.8px}
+.lpane .note{font-size:11px;color:var(--tx2);margin-bottom:8px}
+#dropClaro,#dropCnt,#dropTigo{border:2px dashed var(--line2);border-radius:12px;padding:14px;text-align:center;cursor:pointer;margin-bottom:8px}
+#dropClaro:hover,#dropCnt:hover,#dropTigo:hover{border-color:var(--amber)}
+.fmt{border:1px solid var(--line);border-radius:20px;padding:3px 12px;font-size:11px;color:var(--tx2);display:inline-block;margin:3px}
+.legal{margin-top:12px;color:var(--tx3);font-size:10.5px}
+header{display:flex;align-items:center;gap:14px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap;position:relative;z-index:1200}
+header .t{font-weight:700;letter-spacing:2px}header .t b{color:var(--amber)}
+#caseInfo{font-family:var(--mono);font-size:12px;color:var(--tx2)}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);padding:3px 10px;border-radius:16px;font-family:var(--mono);font-size:11px;cursor:pointer}
+.chip .dot{width:8px;height:8px;border-radius:50%}.chip.active{background:#1c2330;border-color:currentColor}
+.hspace{flex:1}
+header button{font-size:12px;padding:5px 10px}
+#filterBar{display:flex;gap:10px;align-items:center;padding:7px 16px;background:#0e1219;border-bottom:1px solid var(--line);flex-wrap:wrap;font-size:12px;position:relative;z-index:1100}
+#filterBar label{color:var(--tx2)}.fgrp{display:flex;align-items:center;gap:5px}
+nav{display:flex;gap:2px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap;position:relative;z-index:1100}
+nav button{border:none;background:transparent;border-radius:0;padding:11px 14px;color:var(--tx2);border-bottom:2px solid transparent}
+nav button.on{color:var(--amber);border-bottom-color:var(--amber)}
+main{flex:1;overflow:auto;position:relative}
+.panel{display:none;height:100%}.panel.on{display:block}
+#p-dash{overflow:auto;padding:16px}
+.dash{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;max-width:1500px;margin:0 auto}
+.kpis{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 18px;min-width:130px;flex:1}
+.kpi .v{font-family:var(--mono);font-size:24px;font-weight:600;color:var(--amber)}
+.kpi .l{color:var(--tx2);font-size:11px;text-transform:uppercase;letter-spacing:.8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--tx2);margin-bottom:10px}
+.card h3 .n{background:var(--red);color:#fff;border-radius:10px;font-size:10px;padding:1px 7px}
+.c-alerts{grid-column:span 5}.c-rank{grid-column:span 7}.c-chart{grid-column:span 7}.c-heat{grid-column:span 5}
+.c-summary,.c-moves{grid-column:1/-1}
+@media(max-width:1100px){.c-alerts,.c-rank,.c-chart,.c-heat{grid-column:1/-1}}
+.alert{display:flex;gap:10px;padding:9px 10px;border-radius:8px;margin-bottom:8px;border:1px solid var(--line);background:var(--panel2);font-size:12px}
+.alert .ico{flex:none;width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center}
+.alert.a-high .ico{background:rgba(255,71,87,.15);color:var(--red)}
+.alert.a-med .ico{background:rgba(255,176,32,.15);color:var(--amber)}
+.alert.a-low .ico{background:rgba(142,160,181,.12);color:var(--tx2)}
+.alert .tx b{display:block}.alert .tx span{color:var(--tx2)}
+table.rank{width:100%;border-collapse:collapse;font-size:12px}
+table.rank th{color:var(--tx3);text-align:left;font-size:10.5px;text-transform:uppercase;padding:4px 6px;border-bottom:1px solid var(--line)}
+table.rank td{padding:5px 6px;border-bottom:1px solid #1a2029}
+table.rank tr.r{cursor:pointer}table.rank tr.r:hover td{background:#1a2130}
+.rbar{height:8px;background:#1a2230;border-radius:4px;min-width:60px;overflow:hidden}
+.rbar i{display:block;height:100%;background:linear-gradient(90deg,var(--amber),#ff8c42)}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-family:var(--mono)}
+.b-in{background:rgba(52,211,153,.14);color:var(--green)}.b-out{background:rgba(34,211,238,.14);color:var(--cyan)}
+.chart-wrap{height:230px}
+.heatgrid{display:grid;grid-template-columns:34px repeat(24,1fr);gap:2px;font-size:9px}
+.heatgrid .hd{color:var(--tx3);text-align:center}.heatgrid .hl{color:var(--tx3);display:flex;align-items:center}
+.hcell{aspect-ratio:1.15;background:#141a24;border-radius:3px}
+.summary{font-size:13px;line-height:1.75}.summary b{color:var(--amber)}.summary .m{font-family:var(--mono);font-size:12px}
+.summary p{margin-bottom:9px}
+table.moves{width:100%;border-collapse:collapse;font-size:12px}
+table.moves td{padding:5px 8px;border-bottom:1px solid #1a2029}.arrow{color:var(--amber)}
+#p-mapa{display:none}#p-mapa.on{display:flex}
+.map-side{width:340px;min-width:340px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+.map-tools{padding:10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.tgl{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--tx2);cursor:pointer}
+.tgl input{accent-color:var(--amber)}
+.legendbox{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--tx2);line-height:1.7}
+.legendbox .sw{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.legendbox b{color:var(--tx)}
+#cityChips{display:flex;flex-wrap:wrap;gap:4px}
+#cityChips .chip{font-size:10.5px;padding:2px 9px}
+#legendBox{max-height:260px;overflow:auto}
+.legendbox .li{display:flex;align-items:center;gap:6px;cursor:pointer;padding:1px 5px;border-radius:6px;border:1px solid transparent}
+.legendbox .li:hover{background:#1a2130}
+.legendbox .li.on{background:#22304a;border-color:var(--cyan)}
+.legendbox .li .sw{flex:none;margin-right:0}
+.legendbox .li .lt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
+.legendbox .li .n{font-family:var(--mono);color:var(--amber)}
+.legendbox .lsec{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--tx3);margin:6px 0 3px}
+.arw{font-size:14px;line-height:16px;text-align:center;text-shadow:0 0 3px #000,0 0 3px #000;pointer-events:none}
+#callList{flex:1;overflow:auto}
+@media(max-width:820px){
+  #p-mapa.on{flex-direction:column;overflow:auto}
+  .map-side{width:100%;min-width:0;border-right:none;border-bottom:1px solid var(--line);flex:none}
+  #p-mapa #mapWrap{order:-1;flex:none;height:62vh;min-height:340px;width:100%}
+  #p-mapa .map-side{flex:none}
+  #callList{flex:none;max-height:280px}
+  #legendBox{max-height:200px}
+  #focusBar{max-width:94%;white-space:normal;flex-wrap:wrap;justify-content:center}
+}
+.callrow{padding:7px 12px;border-bottom:1px solid #1a2029;cursor:pointer;font-size:11.5px}
+.callrow:hover{background:#1a2130}
+.callrow.sel{background:#22304a;box-shadow:inset 3px 0 0 var(--cyan)}
+.callrow .l1{display:flex;justify-content:space-between;font-family:var(--mono)}
+.callrow .l2{color:var(--tx2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapWrap{flex:1;min-width:0;position:relative;background:#0b0e13}
+#map{position:absolute;inset:0}
+#focusBar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;background:#241726;border:1px solid var(--pink);border-radius:22px;padding:6px 8px 6px 16px;display:none;align-items:center;gap:10px;font-size:12.5px;box-shadow:0 4px 18px rgba(0,0,0,.5);white-space:nowrap}
+#focusBar.on{display:flex}
+#focusBar .fnum{font:700 13px var(--mono);color:var(--pink)}
+#focusBar .fcnt{color:var(--tx2);font-size:11.5px}
+#focusBar button{padding:3px 10px;font-size:11px;border-color:var(--pink);color:var(--pink)}
+#focusBar button:hover{background:var(--pink);color:#1a0a12}
+.leaflet-popup-content-wrapper{background:#141a24;color:var(--tx);border:1px solid var(--line2);border-radius:10px}
+.leaflet-popup-tip{background:#141a24}
+.leaflet-container{font:inherit}
+.ptable{font-size:11.5px;line-height:1.7;border-collapse:collapse;margin-top:6px}
+.ptable td{padding:1px 8px 1px 0}
+.ptable td:first-child{color:var(--tx2);white-space:nowrap}
+.ptable td:last-child{font-family:var(--mono)}
+.pnum{font:700 15px var(--mono);color:var(--amber)}
+.psub{font-size:10.5px;color:var(--tx2);margin-bottom:2px}
+.pbtn{margin-top:8px;width:100%;font-size:11px;padding:5px}
+.leaflet-tooltip{background:#141a24;color:var(--tx);border:1px solid var(--line2);font-family:var(--mono);font-size:11px}
+.leaflet-tooltip.ptool{background:transparent;border:none;box-shadow:none;font:700 11px var(--mono);color:#fff;text-shadow:0 0 4px #000,0 0 4px #000}
+.leaflet-tooltip.ptool:before{display:none}
+.ptnum-i{width:22px;height:22px;border-radius:50%;background:var(--pink);color:#1a0a12;font:700 11px var(--mono);display:flex;align-items:center;justify-content:center;border:2px solid #0b0e13;box-shadow:0 0 8px rgba(244,114,182,.7)}
+.ptpeer-i{width:14px;height:14px;border-radius:50%;background:var(--cyan);border:2px solid #0b0e13}
+#p-grafo{display:none;position:relative}#p-grafo.on{display:block}
+#cy{position:absolute;inset:0 0 34px 0;background:radial-gradient(900px 500px at 50% 0%,#121826,#0b0e13)}
+.cy-bar{position:absolute;bottom:0;left:0;right:0;height:34px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);font-size:11px;color:var(--tx2);flex-wrap:wrap}
+.cy-bar .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+#p-contactos{overflow:auto;padding:16px}
+.ct-search{max-width:1500px;margin:0 auto 12px}.ct-search input{max-width:380px;width:100%}
+table.ct{width:100%;max-width:1500px;margin:0 auto;border-collapse:collapse;font-size:12px;background:var(--panel);border:1px solid var(--line)}
+table.ct th{position:sticky;top:0;background:var(--panel2);color:var(--tx3);text-align:left;font-size:10.5px;text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--line)}
+table.ct td{padding:7px 10px;border-bottom:1px solid #1a2029}
+table.ct tr.r{cursor:pointer}table.ct tr.r:hover td{background:#1a2130}
+#p-log{overflow:auto;padding:16px}
+.logcard{max-width:1200px;margin:0 auto 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.logcard h4{font-family:var(--mono);margin-bottom:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
+.loggrid{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:8px}
+.loggrid div b{font-family:var(--mono);font-size:15px;color:var(--amber);display:block}
+.loggrid div{color:var(--tx2);font-size:11px}
+.warnli{color:var(--amber);font-size:12px;padding:2px 0}.okli{color:var(--tx2);font-size:12px;padding:2px 0}
+.logmeta{font-family:var(--mono);font-size:10.5px;color:var(--tx3);padding:1px 0;word-break:break-all}
+.logsec{font-size:10.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--tx3);margin:8px 0 3px}
+details summary{cursor:pointer;color:var(--amber);font-size:12px;padding:4px 0}
+.modal-bg{position:fixed;inset:0;background:rgba(5,8,12,.85);display:none;align-items:center;justify-content:center;z-index:2500}
+.modal-bg.on{display:flex}
+.modal{width:min(900px,94vw);max-height:90vh;overflow:auto;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:18px 20px;box-shadow:0 10px 60px rgba(0,0,0,.7)}
+.modal .mhead{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.modal .mhead .num{font-family:var(--mono);font-size:19px;color:var(--amber);font-weight:600}
+.modal .mhead .sp{flex:1}
+.badge-obj{font-size:10px;color:var(--green);border:1px solid var(--green);border-radius:10px;padding:1px 8px;vertical-align:3px;font-family:'Segoe UI',sans-serif}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:14px}
+.mkpi{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.mkpi b{font-family:var(--mono);font-size:16px;color:var(--amber)}
+.mkpi span{display:block;color:var(--tx2);font-size:10px;text-transform:uppercase}
+.msec{margin-bottom:14px}.msec h4{font-size:11px;text-transform:uppercase;color:var(--tx2);margin-bottom:7px}
+.imei-tag{display:inline-flex;gap:8px;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 10px;margin:0 6px 6px 0;font-family:var(--mono);font-size:11.5px}
+.imei-tag small{color:var(--tx3)}
+.hoursbars{display:flex;gap:2px;align-items:flex-end;height:60px}
+.hoursbars .hb{flex:1;background:#2a3a52;border-radius:2px 2px 0 0;min-height:2px}
+.hoursbars .hb.night{background:#5a3a52}
+.hours-lbl{display:flex;gap:2px;font-size:8.5px;color:var(--tx3);margin-top:3px}
+.hours-lbl span{flex:1;text-align:center}
+table.mcalls{width:100%;border-collapse:collapse;font-size:11.5px}
+table.mcalls th{color:var(--tx3);text-align:left;font-size:10px;text-transform:uppercase;padding:5px 7px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel2)}
+table.mcalls td{padding:4px 7px;border-bottom:1px solid #1a2029;font-family:var(--mono)}
+.mscroll{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.mfoot{display:flex;gap:10px;margin-top:6px}
+#toasts{position:fixed;bottom:18px;right:18px;z-index:3000;display:flex;flex-direction:column;gap:8px}
+.toast{background:#1a2230;border:1px solid var(--line2);border-left:3px solid var(--amber);border-radius:8px;padding:10px 14px;font-size:12.5px;max-width:430px}
+.toast.err{border-left-color:var(--red)}.toast.ok{border-left-color:var(--green)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--tx3);border-top-color:var(--amber);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="errBox"></div>
+<div id="loader">
+  <div class="loader-box">
+    <div class="logo">
+      <svg width="52" height="52" viewBox="0 0 24 24"><path fill="#ffb020" d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4z"/><path fill="#0b0e13" d="M12 6a4 4 0 0 0-1.5 7.7V16h3v-2.3A4 4 0 0 0 12 6z"/></svg>
+      <h1 class="brand">CDR <b>EXPLORER</b></h1>
+    </div>
+    <div class="sub">ANÁLISIS FORENSE DE REPORTES TELEFÓNICOS · MAPA · GRAFO · INTELIGENCIA</div>
+    <div id="stSelf">Verificando motor…</div>
+    <div class="ltabs">
+      <button class="ltab on" data-ltab="claro">📡 CLARO</button>
+      <button class="ltab" data-ltab="cnt">📞 CNT</button>
+      <button class="ltab" data-ltab="tigo">📶 MOVISTAR / TIGO</button>
+      <button class="ltab" data-ltab="otro">📋 Otra operadora (pegar)</button>
+    </div>
+    <div class="lpane" id="lp-claro" style="display:block">
+      <h4>Reporte Claro · Registro de Llamadas</h4>
+      <div class="note">Sube el .xlsx/.csv, o copia en Excel (Cmd+A, Cmd+C) y pega abajo.</div>
+      <div id="dropClaro"><b>Arrastra el archivo de CLARO aquí o haz clic</b><br/><span class="fmt">.xlsx</span><span class="fmt">.xls</span><span class="fmt">.csv</span><span class="fmt">.txt</span><input type="file" id="fileClaro" accept=".xlsx,.xls,.csv,.txt" hidden/></div>
+      <textarea id="pasteClaro" placeholder="…o pega aquí el reporte Claro copiado desde Excel"></textarea>
+      <div style="display:flex;gap:10px;margin-top:10px"><button class="primary" id="btnGoClaro">Analizar CLARO</button><button id="btnClrClaro">Limpiar</button></div>
+    </div>
+    <div class="lpane" id="lp-cnt" style="display:none">
+      <h4>Reporte CNT · Llamadas Entrantes y Salientes</h4>
+      <div class="note">Sube el .xls/.csv, o copia en Excel y pega abajo.</div>
+      <div id="dropCnt"><b>Arrastra el archivo de CNT aquí o haz clic</b><br/><span class="fmt">.xls</span><span class="fmt">.xlsx</span><span class="fmt">.csv</span><span class="fmt">.txt</span><input type="file" id="fileCnt" accept=".xlsx,.xls,.csv,.txt" hidden/></div>
+      <textarea id="pasteCnt" placeholder="…o pega aquí el reporte CNT copiado desde Excel"></textarea>
+      <div style="display:flex;gap:10px;margin-top:10px"><button class="primary" id="btnGoCnt">Analizar CNT</button><button id="btnClrCnt">Limpiar</button></div>
+    </div>
+    <div class="lpane" id="lp-tigo" style="display:none">
+      <h4>Reporte Movistar / Tigo · Llamadas por Celular</h4>
+      <div class="note">Sube el .xlsx/.csv, o copia en Excel y pega abajo. Reconoce: fechallamada, horallamada, sentidotrafico (Entrante/Saliente), duración, IMEIs, IMSIs 740…, celdas (incluye -1 nulas), coordenadas y direcciones. Números sin 0 inicial (958625802 → 0958625802).</div>
+      <div id="dropTigo"><b>Arrastra el archivo de MOVISTAR/TIGO aquí o haz clic</b><br/><span class="fmt">.xlsx</span><span class="fmt">.xls</span><span class="fmt">.csv</span><span class="fmt">.txt</span><input type="file" id="fileTigo" accept=".xlsx,.xls,.csv,.txt" hidden/></div>
+      <textarea id="pasteTigo" placeholder="…o pega aquí el reporte Tigo copiado desde Excel"></textarea>
+      <div style="display:flex;gap:10px;margin-top:10px"><button class="primary" id="btnGoTigo">Analizar MOVISTAR/TIGO</button><button id="btnClrTigo">Limpiar</button></div>
+    </div>
+    <div class="lpane" id="lp-otro" style="display:none">
+      <h4>Otra operadora · pegar texto</h4>
+      <div class="note">Copia el reporte desde Excel y pégalo; el motor clasifica cada dato por su forma.</div>
+      <textarea id="pasteOtro" style="min-height:200px" placeholder="Pega aquí el contenido del reporte…"></textarea>
+      <div style="display:flex;gap:10px;margin-top:10px"><button class="primary" id="btnGoOtro">Analizar texto</button><button id="btnClrOtro">Limpiar</button></div>
+    </div>
+    <div style="margin-top:12px"><button class="primary" id="btnDemo">Ver con datos de ejemplo</button></div>
+    <div class="legal">Uso reservado para investigación autorizada. Todo se procesa localmente; nada sale de tu navegador.</div>
+  </div>
+</div>
+<header id="appHead" style="display:none">
+  <svg width="30" height="30" viewBox="0 0 24 24"><path fill="#ffb020" d="M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5l-9-4z"/><path fill="#0b0e13" d="M12 6a4 4 0 0 0-1.5 7.7V16h3v-2.3A4 4 0 0 0 12 6z"/></svg>
+  <div class="t">CDR <b>EXPLORER</b></div>
+  <div id="caseInfo"></div>
+  <div id="caseChips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+  <div class="hspace"></div>
+  <button id="btnExport">Exportar CSV</button>
+  <button id="btnReset" style="border-color:var(--red);color:var(--red)">🗑 Eliminar todo</button>
+  <button id="btnAdd">+ Cargar caso</button>
+</header>
+<div id="filterBar" style="display:none">
+  <div class="fgrp"><label>Desde</label><input type="date" id="fFrom"/></div>
+  <div class="fgrp"><label>Hasta</label><input type="date" id="fTo"/></div>
+  <div class="fgrp"><label>Dirección</label><select id="fDir"><option value="ALL">Todas</option><option value="ENTRANTE">Entrantes</option><option value="SALIENTE">Salientes</option></select></div>
+  <div class="fgrp"><label>Contacto</label><select id="fContact" style="max-width:170px"><option value="">Todos</option></select></div>
+  <div class="fgrp"><label>Cantón</label><select id="fCanton"><option value="">Todos</option></select></div>
+  <button id="btnResetF" style="padding:4px 10px;font-size:11px">Limpiar</button>
+  <div class="hspace"></div>
+  <div id="filterCount" class="mono" style="color:var(--tx2)"></div>
+</div>
+<nav id="tabs" style="display:none">
+  <button data-tab="dash" class="on">Dashboard</button>
+  <button data-tab="mapa">Mapa de movimientos</button>
+  <button data-tab="grafo">Grafo de relaciones</button>
+  <button data-tab="contactos">Contactos</button>
+  <button data-tab="log">Registro de carga</button>
+</nav>
+<main>
+  <section class="panel on" id="p-dash"><div class="dash" id="dashGrid"></div></section>
+  <section class="panel" id="p-mapa">
+    <div class="map-side">
+      <div class="map-tools">
+        <div class="fgrp"><label>Mapa base</label>
+          <select id="selBase"><option value="oscuro">Oscuro</option><option value="claro">Claro</option><option value="satelite">Satélite</option></select>
+        </div>
+        <div class="fgrp"><label>Colorear por</label>
+          <select id="selColor"><option value="ubic">Ubicación (antena)</option><option value="canton">Cantón</option><option value="dia">Día (cronológico)</option><option value="off">Un solo color</option></select>
+        </div>
+        <label class="tgl"><input type="checkbox" id="chkRoute" checked/> Trayecto temporal (flechas = traslados)</label>
+        <label class="tgl"><input type="checkbox" id="chkPeer"/> Punta del contacto (O↔D)</label>
+        <label class="tgl"><input type="checkbox" id="chkHeat"/> Mapa de calor</label>
+        <div id="cityChips"></div>
+        <div id="legendBox" class="legendbox"></div>
+        <input id="callSearch" placeholder="Buscar contacto…"/>
+        <button id="btnClearSel" style="font-size:11px;padding:4px 8px">Limpiar selección / salir de foco</button>
+      </div>
+      <div id="callList"></div>
+    </div>
+    <div id="mapWrap">
+      <div id="map"></div>
+      <div id="focusBar"><span>📍 Contacto <span class="fnum" id="focusNum"></span></span><span class="fcnt" id="focusCnt"></span><button id="btnFocusClear">✕ Volver a vista completa</button></div>
+    </div>
+  </section>
+  <section class="panel" id="p-grafo">
+    <div id="cy"></div>
+    <div class="cy-bar">
+      <span><span class="sw" style="background:var(--green)"></span>Objetivo 1</span>
+      <span><span class="sw" style="background:var(--lila)"></span>Objetivo 2</span>
+      <span><span class="sw" style="background:var(--amber)"></span>Contacto compartido</span>
+      <span><span class="sw" style="background:#334155"></span>Contacto exclusivo</span>
+      <div style="flex:1"></div>
+      <label class="tgl"><input type="checkbox" id="chkShared"/> Solo vínculos compartidos</label>
+      <button id="btnRelayout" style="font-size:11px;padding:4px 10px">Reorganizar</button>
+      <button id="btnFit" style="font-size:11px;padding:4px 10px">Ajustar</button>
+    </div>
+  </section>
+  <section class="panel" id="p-contactos">
+    <div class="ct-search"><input id="ctSearch" placeholder="Buscar número…"/></div>
+    <div id="ctTableWrap"></div>
+  </section>
+  <section class="panel" id="p-log"><div id="logWrap"></div></section>
+</main>
+<div class="modal-bg" id="ctModal"><div class="modal" id="ctModalBody"></div></div>
+<div class="modal-bg" id="diagModal"><div class="modal">
+  <div class="mhead"><span class="num">Diagnóstico</span><span class="sp"></span><button id="dClose">Cerrar ✕</button></div>
+  <textarea id="diagText" style="min-height:320px"></textarea>
+  <div style="display:flex;gap:10px;margin-top:8px"><button class="primary" id="dCopy">Copiar al portapapeles</button><button id="dSelect">Seleccionar todo</button></div>
+</div></div>
+<div id="toasts"></div>
+<script>
+'use strict';
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function $(s){ return document.querySelector(s); }
+function pad(n){ return String(n).padStart(2,'0'); }
+function norm(s){ return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
+function fmtFecha(f){ if(!f) return '—'; var p=f.split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
+function fmtFC(f){ if(!f) return '—'; var p=f.split('-'); return p[2]+'/'+p[1]; }
+function fmtDur(s){ if(!s) return '0s'; var m=Math.floor(s/60),r=s%60; return m?(m+'m '+pad(r)+'s'):(r+'s'); }
+function fmtMin(s){ return (Math.round(s/60*10)/10).toLocaleString('es-EC'); }
+function toast(msg,type){
+  var d=document.createElement('div'); d.className='toast '+(type||''); d.innerHTML=msg;
+  $('#toasts').appendChild(d);
+  setTimeout(function(){ d.style.opacity='0'; d.style.transition='.4s'; setTimeout(function(){ d.remove(); },400); },6500);
+}
+function showErr(e){
+  var msg='⚠ '+(e&&e.message?e.message:String(e));
+  var box=document.getElementById('errBox');
+  if(box){ box.style.display='block'; box.innerHTML+=esc(msg)+'<br>'; }
+  try{ toast(msg,'err'); }catch(x){}
+  if(window.console&&console.error) console.error(e);
+}
+window.onerror=function(msg,src,line){
+  if(/^Script error\.?$/.test(String(msg))&&!line){ if(window.console&&console.warn) console.warn('Error opaco de un script externo (sin detalle del navegador)'); return false; }
+  showErr(new Error(msg+' (línea '+line+')')); return false;
+};
+window.addEventListener('unhandledrejection',function(e){ showErr(e.reason||new Error('promesa rechazada')); });
+function on(id,ev,fn){
+  var el=document.getElementById(id);
+  if(!el){ showErr(new Error('Falta el elemento #'+id)); return; }
+  el.addEventListener(ev,function(e){ try{ fn(e); }catch(err){ showErr(err); } });
+}
+function excelParts(v){
+  var days=Math.floor(v),frac=v-days;
+  var d=new Date(Math.round((days-25569)*86400000));
+  var p={y:d.getUTCFullYear(),m:d.getUTCMonth()+1,d:d.getUTCDate()};
+  if(frac>1e-6){ var secs=Math.round(frac*86400); p.h=Math.floor(secs/3600)%24; p.mi=Math.floor(secs/60)%60; p.s=secs%60; }
+  return p;
+}
+function fracToHMS(f){ var secs=Math.round(f*86400); return {h:Math.floor(secs/3600)%24,mi:Math.floor(secs/60)%60,s:secs%60}; }
+function darken(hex,f){
+  var n=parseInt(String(hex).slice(1),16);
+  var r=Math.round(((n>>16)&255)*f),g=Math.round(((n>>8)&255)*f),b=Math.round((n&255)*f);
+  return 'rgb('+r+','+g+','+b+')';
+}
+/* ================== CLASIFICADOR DE TOKENS ================== */
+var HEADERWORDS={'NUMERO':1,'ORIGEN':1,'DESTINO':1,'IMEI':1,'IMSI':1,'CELDA':1,'LATITUD':1,'LONGITUD':1,'CANTON':1,'PROVINCIA':1,'DIRECCION':1,'FECHA':1,'HORA':1,'TIEMPO':1,'DURACION':1,'MARCADO':1,'TIPO':1,'INI':1,'FIN':1,'SEG':1,'PAGINA':1,'REPORTE':1,'REGISTRO':1,'DE':1,'LLAMADAS':1,'Y':1,'EN':1,'N':1,'CDR':1,'CONSULTA':1,'DATOS':1,'CELULAR':1,'ABONADO':1,'EVENTO':1,'LLAMADA':1,'TIGO':1,'MOVISTAR':1};
+function classifyToken(t){
+  var s=String(t==null?'':t).trim();
+  if(!s) return null;
+  s=s.replace(/[\u00A0\u2007\u202F]/g,' ').replace(/[\u2010-\u2015\u2212]/g,'-');
+  s=s.replace(/^[.,;:]+/,'').replace(/[.,;:]+$/,'');
+  if(!s) return null;
+  var up=s.toUpperCase();
+  /* Movistar/Tigo: encabezados pegados y celdas nulas */
+  if(up.indexOf('_')>=0) return null;
+  if(up.length<=32&&!/[;,]/.test(up)&&/LLAMA|SENTIDO|CELDAO|IMSI|IMEIDE|TECNOLOGIA|DESVIO|IDENTIFICAD|PRIORIDAD|ACTUALIZACION|USUARIO/.test(up)) return null;
+  if(/^[1-5][Gg]$/.test(s)) return null;            /* 2G/3G/4G */
+  if(s==='N'||s==='S') return null;                 /* desvio buzón */
+  if(/^-?\d{1,4}$/.test(s)&&s.charAt(0)==='-') return null;  /* -1 (celda nula Tigo) */
+  s=s.replace(/^[Oo](?=\d{9,12})/,'0');             /* OCR: O969943158 → 0969943158 */
+  var d=s.replace(/\D/g,'');
+  if(d&&/^0+$/.test(d)&&s.replace(/0/g,'')==='') return null;
+  var m;
+  if((m=s.match(/^(20\d{2})[-\/](\d{1,2})[-\/](\d{1,2})$/))) return {k:'fecha',y:+m[1],mo:+m[2],dy:+m[3]};
+  if((m=s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](20\d{2})$/))) return {k:'fecha',y:+m[3],mo:+m[2],dy:+m[1]};
+  if(/^\d{5}$/.test(s)){ var n=parseFloat(s); if(n>40000&&n<50000) return {k:'fecha',ser:n}; }
+  if((m=s.match(/^(\d{1,2})[.:](\d{2})(?:[.:](\d{2}))?$/))) return {k:'hora',h:+m[1],mi:+m[2],se:+(m[3]||0)};
+  if(/^-?\d*\.\d+$/.test(s)){
+    var f=parseFloat(s);
+    /* Negativo = coordenada (una fracción de hora de Excel nunca es negativa); así las latitudes -1<lat<0 (Quito, Cayambe…) ya no se leen como hora */
+    if(f<0){
+      if(f>=-5.5) return {k:'lat',v:f};
+      if(f<=-70&&f>=-85) return {k:'lon',v:f};
+      return null;
+    }
+    if(f<1) return {k:'hora',frac:f};
+    return null;
+  }
+  if(su_tienetipo(up)) return {k:'tipo',v:up};
+  if((m=s.match(/^B(\d{3})(\d{10})$/i))) return {k:'tel',v:m[2]};
+  /* Claro: destino con prefijo de enrutamiento 593+3 dígitos+número (5932020992310914 → 0992310914) */
+  if((m=s.match(/^593\d{3}(0[2-9]\d{8}|0[2-7]\d{7})$/))) return {k:'tel',v:m[1]};
+  if(/^5939\d{8}$/.test(s)) return {k:'tel',v:'0'+s.slice(-9)};
+  if(/^593[2-7]\d{7}$/.test(s)) return {k:'tel',v:'0'+s.slice(-9)};
+  if(/^09\d{8}$/.test(s)) return {k:'tel',v:s};
+  if(/^0[2-7]\d{7}$/.test(s)) return {k:'tel',v:s};
+  if(/^9\d{8}$/.test(s)) return {k:'tel',v:'0'+s};
+  if(/^[2-7]\d{7}$/.test(s)) return {k:'tel',v:s,amb:true};   /* ambiguo: fijo sin 0 o ID de celda de 8 dígitos */
+  if(/^0\d{9}$/.test(s)) return {k:'tel',v:s};
+  if(/\D/.test(s)&&d.length>=12){
+    var emb=s.match(/(593\d{9,10}|0\d{9})/);
+    if(emb) return {k:'tel',v:(emb[1].charAt(0)==='5')?('0'+emb[1].slice(-9)):emb[1]};
+  }
+  if(/^\d{12,16}$/.test(s)) return (s.slice(0,3)==='740')?{k:'imsi',v:s}:{k:'imei',v:s};
+  if(/^\d{4,9}$/.test(s)) return {k:'celda',v:s};
+  if(/^\d{1,3}$/.test(s)) return {k:'num',v:+s};
+  if(HEADERWORDS.hasOwnProperty(norm(s))) return null;
+  return {k:'txt',v:s};
+}
+function su_tienetipo(up){ return up==='ENTRANTE'||up==='SALIENTE'||up==='ENTRANTES'||up==='SALIENTES'; }
+function cleanLine(s){ return String(s==null?'':s).replace(/[\u00A0\u2007\u202F]/g,' ').replace(/[\u2010-\u2015]/g,'-'); }
+function lineTokens(raw){
+  var s=cleanLine(raw);
+  var parts=s.split('\t').map(function(x){ return x.trim(); }).filter(Boolean);
+  if(parts.length<2){ parts=s.trim().split(/\s{2,}/).filter(Boolean); }
+  if(parts.length<2&&/\d/.test(s)){ parts=s.trim().split(/\s+/).filter(Boolean); }
+  return parts;
+}
+function linesFromText(text){
+  var out=[];
+  String(text).split(/\r?\n/).forEach(function(l){
+    if(!l.trim()) return;
+    var t=lineTokens(l);
+    if(t.length) out.push(t);
+  });
+  return out;
+}
+function linesFromSheets(sheets){
+  var lines=[];
+  (sheets||[]).forEach(function(sh){
+    (sh.rows||[]).forEach(function(r){
+      var cells=(r||[]).map(function(c){ return String(c==null?'':c); });
+      var filled=cells.filter(function(c){ return c.trim()!==''; }).length;
+      if(!filled) return;
+      var hasNL=cells.some(function(c){ return /\n/.test(c); });
+      if(filled>=2&&!hasNL){ lines.push(cells.map(function(c){ return c.trim(); }).filter(Boolean)); }
+      else { cells.join(' ').split(/\n+/).forEach(function(seg){ var t=lineTokens(seg); if(t.length) lines.push(t); }); }
+    });
+  });
+  return lines;
+}
+var PROV_SET={'LOSRIOS':1,'GUAYAS':1,'SANTAELENA':1,'MANABI':1,'PICHINCHA':1,'AZUAY':1,'ELORO':1,'CARCHI':1,'IMBABURA':1,'COTOPAXI':1,'TUNGURAHUA':1,'CHIMBORAZO':1,'CANAR':1,'MORONASANTIAGO':1,'LOJA':1,'ORELLANA':1,'SUCUMBIOS':1,'NAPO':1,'PASTAZA':1,'ZAMORACHINCHIPE':1,'ESMERALDAS':1};
+var PAIR_PROV={'SANTA ELENA':1,'LOS RIOS':1};
+var PAIR_CANT={'LA LIBERTAD':1,'ALFREDO BAQUERIZO':1,'FEBRES CORDOVA':1,'NARCISA DE JELI':1,'NUEVE DE OCTUBRE':1,'JUAN GOMEZ':1,'BUENA FE':1,'LA MANA':1,'EL EMPALME':1,'SAN JACINTO':1,'24 DE MAYO':1,'ISIDRO AYORA':1};
+var CANT_SET={'BABAHOYO':1,'BABAHAYO':1,'GUAYAQUIL':1,'DURAN':1,'SALINAS':1,'MONTALVO':1,'PUEBLOVIEJO':1,'DAULE':1,'VINCES':1,'MILAGRO':1,'TARQUI':1,'XIMENA':1,'YAGUACHI':1,'NOBOL':1,'SAMBORONDON':1,'URDANETA':1,'PASCUALES':1,'MOCACHE':1,'QUEVEDO':1,'COLIMES':1,'MACEITAS':1,'VALENCIA':1,'BABA':1,'SUCRE':1,'ELOYALFARO':1,'LALIBERTAD':1,'BAQUERIZO':1,'PLAYAS':1,'QUITO':1,'SANGOLQUI':1,'COTOCOLLAO':1,'CARAPUNGO':1,'CONOCOTO':1,'AMAGUANA':1,'TUMBACO':1,'CUMBAYA':1,'POMASQUI':1,'RUMINAHUI':1,'MACHACHI':1};
+function geoFromTxts(txts){
+  var cants=[],provs=[],rest=[];
+  var T=txts.slice(),i;
+  for(i=0;i<T.length;i++){
+    var two=norm(T[i]+' '+(T[i+1]||''));
+    if(PAIR_PROV[two]){ provs.push(two); i++; continue; }
+    if(PAIR_CANT[two]){ cants.push(two); i++; continue; }
+    var one=norm(T[i]);
+    /* Claro repite cantón/provincia/dirección en las columnas ENTRANTE y SALIENTE: ignorar repeticiones */
+    if(cants.indexOf(one)>=0||provs.indexOf(one)>=0||rest.indexOf(T[i])>=0) continue;
+    if(PROV_SET[one]){
+      provs.push(one);
+      /* Respaldo: si el token anterior (cantón) no está en la lista, es el cantón (formato Claro: CANTÓN, PROVINCIA) */
+      if(i>0&&rest.length&&rest[rest.length-1]===T[i-1]&&!cants.length&&/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ .\-]{3,30}$/.test(T[i-1].trim())){
+        cants.push(norm(rest.pop()));
+      }
+      continue;
+    }
+    if(CANT_SET[one]){ cants.push(one); continue; }
+    if(rest.length<8) rest.push(T[i]);
+  }
+  return {c1:cants[0]||'',c2:cants[1]||cants[0]||'',p1:provs[0]||'',p2:provs[1]||provs[0]||'',dir:rest.join(' ').slice(0,90)};
+}
+function extractRecords(lines){
+  var recs=[],cur=null;
+  function flush(){ if(cur&&cur.tels.length>=1) recs.push(cur); cur=null; }
+  function start(){ cur={tels:[],imeis:[],imsis:[],nums:[],horas:[],fechas:[],lats:[],lons:[],celdas:[],tipos:[],txts:[],seq:[]}; }
+  for(var li=0;li<lines.length;li++){
+    var cls=lines[li].map(classifyToken);
+    /* Un número de 5 dígitos entre 40000 y 50000 puede ser fecha serial de Excel O una celda (ej. 45046, 46046).
+       Si la fila ya trae una fecha explícita (2026-03-21), o la serial no va seguida de una hora, es una CELDA. */
+    var serIdx=[]; cls.forEach(function(c,i){ if(c&&c.k==='fecha'&&c.ser!=null) serIdx.push(i); });
+    if(serIdx.length){
+      var explicitDate=cls.some(function(c){ return c&&c.k==='fecha'&&c.ser==null; });
+      serIdx.forEach(function(i){
+        var nx=null,jj; for(jj=i+1;jj<cls.length&&!nx;jj++) if(cls[jj]) nx=cls[jj];
+        var keep=!explicitDate&&(serIdx.length===1||(nx&&nx.k==='hora'));
+        if(!keep) cls[i]={k:'celda',v:String(cls[i].ser)};
+      });
+    }
+    var hasTel=cls.some(function(c){ return c&&c.k==='tel'; });
+    if(hasTel){ flush(); start(); }
+    if(!cur) continue;
+    var seenStruct=false;
+    for(var i=0;i<cls.length;i++){
+      var c=cls[i]; if(!c) continue;
+      if(c.amb){
+        /* un número de 8 dígitos seguido de latitud, o que viene después de IMEI/IMSI/coordenadas, es una CELDA, no un teléfono */
+        var nx=null,jj; for(jj=i+1;jj<cls.length&&!nx;jj++) if(cls[jj]) nx=cls[jj];
+        if(seenStruct||(nx&&nx.k==='lat')) c={k:'celda',v:c.v};
+      }
+      if(c.k==='imei'||c.k==='imsi'||c.k==='lat'||c.k==='lon') seenStruct=true;
+      cur.seq.push(c);
+      if(c.k==='tel'){ if(cur.tels.indexOf(c.v)<0) cur.tels.push(c.v); }
+      else if(c.k==='imei'){ if(cur.imeis.indexOf(c.v)<0) cur.imeis.push(c.v); }
+      else if(c.k==='imsi'){ if(cur.imsis.indexOf(c.v)<0) cur.imsis.push(c.v); }
+      else if(c.k==='num') cur.nums.push(c.v);
+      else if(c.k==='hora') cur.horas.push(c);
+      else if(c.k==='fecha') cur.fechas.push(c);
+      else if(c.k==='lat') cur.lats.push(c.v);
+      else if(c.k==='lon') cur.lons.push(c.v);
+      else if(c.k==='celda'){ if(cur.celdas.indexOf(c.v)<0) cur.celdas.push(c.v); }
+      else if(c.k==='tipo'){ if(cur.tipos.indexOf(c.v)<0) cur.tipos.push(c.v); }
+      else if(c.k==='txt') cur.txts.push(c.v);
+    }
+  }
+  flush();
+  return recs;
+}
+function recordsToCalls(recs,info){
+  var freq={};
+  recs.forEach(function(r){ r.tels.forEach(function(t){ freq[t]=(freq[t]||0)+1; }); });
+  var target=null,best=0,k,votes={};
+  /* desempate: ENTRANTE → el objetivo es el 2º número; SALIENTE → el 1º */
+  recs.forEach(function(r){
+    if(r.tels.length>=2&&r.tipos[0]){
+      var v=r.tipos[0]==='ENTRANTE'?r.tels[1]:(r.tipos[0]==='SALIENTE'?r.tels[0]:null);
+      if(v) votes[v]=(votes[v]||0)+1;
+    }
+  });
+  for(k in freq){ if(freq[k]>best||(freq[k]===best&&target&&(votes[k]||0)>(votes[target]||0))){ best=freq[k]; target=k; } }
+  if(info.targetHint&&freq[info.targetHint]) target=info.targetHint;
+  info.tokenTarget=target||'';
+  var calls=[],carry=null;
+  recs.forEach(function(r){
+    var telA='',telB='',dir;
+    if(r.tels.length>=2){ telA=r.tels[0]; telB=r.tels[1]; }
+    else if(r.tels.length===1){
+      /* Movistar/Tigo: cada fila tiene UN teléfono + sentido Entrante/Saliente */
+      var t0=r.tels[0], tp=r.tipos[0]||'';
+      if(t0===target){ telA=t0; }
+      else if(tp==='ENTRANTE'){ telA=t0; telB=target||''; }   /* contacto llama al objetivo */
+      else if(tp==='SALIENTE'){ telA=target||t0; telB=t0; }   /* objetivo llama al contacto */
+      else { telA=target||''; telB=t0; }
+    } else return;
+    if(r.tels.indexOf(target)>=0) dir=(telA===target)?'SALIENTE':'ENTRANTE';
+    else dir=r.tipos[0]||'ENTRANTE';
+    var fecha='',f=r.fechas[0];
+    if(f){
+      if(f.ser!=null){ var p=excelParts(f.ser); fecha=p.y+'-'+pad(p.m)+'-'+pad(p.d); }
+      else if(f.y&&f.mo&&f.dy) fecha=f.y+'-'+pad(f.mo)+'-'+pad(f.dy);
+    }
+    if(!fecha&&carry) fecha=carry;
+    if(!fecha&&info.rangeStart) fecha=info.rangeStart;
+    if(fecha) carry=fecha;
+    var h=0,mi=0,se=0,H=r.horas[0];
+    if(H){ if(H.frac!=null){ var q=fracToHMS(H.frac); h=q.h; mi=q.mi; se=q.s; } else { h=H.h; mi=H.mi; se=H.se||0; } }
+    else if(f&&f.ser!=null){ var p2=excelParts(f.ser); if(p2.h!=null){ h=p2.h; mi=p2.mi; se=p2.s; } }
+    /* duración robusta:
+       - Claro: patrón hora → dur → horaFin
+       - CNT/Tigo: num inmediatamente después de la ÚNICA hora (sin estructura en medio) */
+    var dur=0,tcd='',s=r.seq,i;
+    for(i=0;i+2<s.length;i++){
+      if(s[i].k==='hora'&&s[i+1].k==='num'&&s[i+2].k==='hora'){ dur=s[i+1].v; break; }
+    }
+    if(!dur){
+      var hIdx=[],i2;
+      for(i2=0;i2<s.length;i2++) if(s[i2].k==='hora') hIdx.push(i2);
+      if(hIdx.length===1){
+        var nxt=s[hIdx[0]+1];
+        if(nxt&&nxt.k==='tipo') nxt=s[hIdx[0]+2];   /* Tigo: fecha, hora, sentido, duración */
+        if(nxt&&nxt.k==='num') dur=nxt.v;
+      }
+    }
+    for(i=0;i<s.length;i++){
+      if(s[i].k==='tipo'&&i>0&&s[i-1].k==='num'&&(s[i-1].v===1||s[i-1].v===2||s[i-1].v===4||s[i-1].v===11||s[i-1].v===12)){ tcd=String(s[i-1].v); break; }
+    }
+    var geos=[],nP=Math.min(r.lats.length,r.lons.length),gi;
+    for(gi=0;gi<nP;gi++) geos.push({lat:r.lats[gi],lng:r.lons[gi]});
+    var g=geoFromTxts(r.txts);
+    function mkGeo(gg,cell,cant,prov){ return {lat:gg?gg.lat:null,lng:gg?gg.lng:null,celda:cell||'',canton:cant||'',prov:prov||'',dir:g.dir}; }
+    function noGeo(){ return {lat:null,lng:null,celda:'',canton:'',prov:'',dir:''}; }
+    /* Claro: cada fila del CDR describe a UNA sola punta.
+       TIPO CDR 1 = datos del llamante (origen) · TIPO CDR 2 = datos del llamado (destino).
+       Tipos 4/11/12 son interconexión: sus coordenadas no son confiables para ubicar al objetivo. */
+    var gO,gD;
+    if(tcd==='1'){ gO=mkGeo(geos[0],r.celdas[0],g.c1,g.p1); gD=noGeo(); }
+    else if(tcd==='2'){ gO=noGeo(); gD=mkGeo(geos[0],r.celdas[0],g.c1,g.p1); }
+    else if(tcd==='4'||tcd==='11'||tcd==='12'){ gO=noGeo(); gD=noGeo(); }
+    else { gO=mkGeo(geos[0],r.celdas[0],g.c1,g.p1); gD=mkGeo(geos[1],r.celdas[1],g.c2,g.p2); }
+    /* Equipos: igual que la ubicación, cada fila de Claro describe una sola punta */
+    var eq;
+    if(tcd==='1') eq={iO:r.imeis[0]||null,iD:null,sO:r.imsis[0]||null,sD:null};
+    else if(tcd==='2') eq={iO:null,iD:r.imeis[0]||null,sO:null,sD:r.imsis[0]||null};
+    else if(tcd==='4'||tcd==='11'||tcd==='12') eq={iO:null,iD:null,sO:null,sD:null};
+    else eq={iO:r.imeis[0]||null,iD:r.imeis[1]||null,sO:r.imsis[0]||null,sD:r.imsis[1]||null};
+    calls.push({
+      origenN:telA,destinoN:telB,fecha:fecha,
+      hora:pad(h)+':'+pad(mi)+':'+pad(se),
+      ts:fecha?Date.UTC(+fecha.slice(0,4),+fecha.slice(5,7)-1,+fecha.slice(8,10),h,mi,se):null,
+      dur:Math.max(0,Math.round(dur)),
+      geoO:gO,
+      geoD:gD,
+      imeiO:eq.iO,imeiD:eq.iD,
+      imsiO:eq.sO,imsiD:eq.sD,
+      tcd:tcd,tipo:r.tipos[0]||dir
+    });
+  });
+  return calls;
+}
+function scanTargetHint(lines){
+  var text=lines.map(function(l){ return l.join(' '); }).join('\n');
+  var m=text.match(/CELULAR\s*[:.]?\s*(\d{9,15})/i)||text.match(/ABONADO\s*[:.]?\s*(\d{6,15})/i)||text.match(/CONSULTADO\s*[:.]?\s*(\d{6,15})/i)||text.match(/IDENTIFICADOR\s*[:.]?\s*(\d{6,15})/i);
+  if(!m) return null;
+  var d=m[1].replace(/\D/g,'');
+  if(/^593/.test(d)&&d.length>=12) return '0'+d.slice(-9);
+  if(d.length===10&&d.charAt(0)==='0') return d;
+  if(d.length===9&&(d.charAt(0)==='9'||d.charAt(0)==='8')) return '0'+d;
+  return null;
+}
+function scanRangeStart(lines){
+  var m=lines.map(function(l){ return l.join(' '); }).join(' ').match(/INICIO\s*[:.]?\s*(\d{1,2})[-\/](\d{1,2})[-\/](20\d{2})/i);
+  return m? m[3]+'-'+pad(+m[2])+'-'+pad(+m[1]) : null;
+}
+function unionRec(dst,src){
+  ['fecha','hora','origenN','destinoN','tcd','tipo'].forEach(function(k){
+    if((dst[k]==null||dst[k]==='')&&src[k]!=null&&src[k]!=='') dst[k]=src[k]; });
+  if(!dst.dur&&src.dur) dst.dur=src.dur;
+  if(src.ts!=null&&(dst.ts==null||src.ts<dst.ts)) dst.ts=src.ts;
+  ['geoO','geoD'].forEach(function(k){
+    var a=dst[k],b=src[k];
+    if(!a) dst[k]=b;
+    else if(b) ['lat','lng','celda','canton','prov','dir'].forEach(function(f){ if((a[f]==null||a[f]==='')&&b[f]!=null) a[f]=b[f]; });
+  });
+  ['imeiO','imeiD','imsiO','imsiD'].forEach(function(k){ if((dst[k]==null||dst[k]==='')&&src[k]) dst[k]=src[k]; });
+}
+function clusterDedup(calls,info){
+  var arr=calls.slice().sort(function(a,b){ return (a.ts==null?9e15:a.ts)-(b.ts==null?9e15:b.ts); });
+  var out=[];
+  arr.forEach(function(c){
+    var bestK=null,bestD=1e18;
+    for(var k=out.length-1,seen=0;k>=0&&seen<40;k--,seen++){
+      var cl=out[k];
+      var samePair=(cl.origenN===c.origenN&&cl.destinoN===c.destinoN);
+      if(!samePair&&info.style==='TIGO'){
+        /* Tigo: una fila trae solo el número del objetivo; se une a la otra pata si coincide el objetivo */
+        if(c.destinoN===''&&cl.destinoN===c.origenN&&cl.origenN!=='') samePair=true;
+        else if(cl.destinoN===''&&c.destinoN===cl.origenN&&c.origenN!=='') samePair=true;
+      }
+      if(!samePair) continue;
+      if(c.ts!=null&&cl.ts!=null){
+        var d=Math.abs(c.ts-cl.ts); if(d>45000) continue;   /* 45 s: Tigo separa las 2 filas hasta ~20 s */
+        if(d<bestD){ bestD=d; bestK=cl; }
+      } else if(c.ts==null&&cl.ts==null&&cl.fecha===c.fecha&&cl.hora===c.hora&&cl.dur===c.dur){ bestK=cl; bestD=0; }
+    }
+    if(bestK){ unionRec(bestK,c); info.duplicates++; } else out.push(c);
+  });
+  return out;
+}
+function newInfo(name,engine,style){
+  return {name:name,engine:engine,style:style||'AUTO',records:0,dataRows:0,callsRaw:0,duplicates:0,
+    targetHint:null,targetSource:'',tokenTarget:'',warns:[],dump:[],recDump:[],lineCount:0,rangeStart:null};
+}
+function analyzeLines(lines,label,engine,style){
+  var info=newInfo(label,engine,style);
+  info.dataRows=lines.length; info.lineCount=lines.length;
+  info.dump=lines.slice(0,50).map(function(l){ return l.slice(0,14).join(' | '); });
+  info.targetHint=scanTargetHint(lines);
+  info.rangeStart=scanRangeStart(lines);
+  var recs=extractRecords(lines);
+  info.records=recs.length;
+  info.recDump=recs.slice(0,5).map(function(r){
+    return 'tel:['+r.tels.join(',')+'] tipo:'+(r.tipos[0]||'—')+' fecha:'+(r.fechas[0]?String(r.fechas[0].ser||r.fechas[0].y):'—')+
+      ' hora:'+(r.horas[0]?(r.horas[0].h+':'+r.horas[0].mi):'—')+
+      ' imei:'+(r.imeis[0]||'—')+' imsi:'+(r.imsis[0]||'—')+' lat:'+(r.lats[0]||'—')+' canton:'+(geoFromTxts(r.txts).c1||'—');
+  });
+  var calls=recordsToCalls(recs,info);
+  if(calls.length) calls=clusterDedup(calls,info);
+  info.callsRaw=recs.length;
+  if(!calls.length&&recs.length) info.warns.push('Registros sin fecha/hora utilizables.');
+  if(!recs.length) info.warns.push('Ninguna línea contiene teléfonos reconocibles (593…, 09…, 9…). ¿Es una imagen?');
+  return {calls:calls,info:info};
+}
+function csvToRows(text){
+  var head=String(text).slice(0,4000);
+  function cnt(ch){ var n=0,q=false,i; for(i=0;i<head.length;i++){ var c=head[i]; if(c==='"') q=!q; else if(c===ch&&!q) n++; } return n; }
+  var opts=[[';',cnt(';')],[',',cnt(',')],['\t',cnt('\t')]];
+  opts.sort(function(a,b){ return b[1]-a[1]; });
+  var delim=opts[0][1]>0?opts[0][0]:',';
+  var rows=[],row=[],cur='',q=false,i;
+  for(i=0;i<text.length;i++){
+    var c=text[i];
+    if(q){ if(c==='"'){ if(text.charAt(i+1)==='"'){ cur+='"'; i++; } else q=false; } else cur+=c; }
+    else if(c==='"') q=true;
+    else if(c===delim){ row.push(cur); cur=''; }
+    else if(c==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; }
+    else if(c!=='\r') cur+=c;
+  }
+  if(cur!==''||row.length){ row.push(cur); rows.push(row); }
+  return rows;
+}
+async function readSheets(file){
+  if(window.XLSX){
+    try{
+      var buf=new Uint8Array(await file.arrayBuffer());
+      var wb=XLSX.read(buf,{type:'array'});
+      return {engine:'SheetJS',sheets:wb.SheetNames.map(function(n){
+        return {name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})};
+      })};
+    }catch(e){}
+  }
+  if(!window.XLSX&&/\.xlsx?$/i.test(file.name)){
+    throw new Error('No se pudo leer "'+file.name+'": la librería de Excel (SheetJS) no cargó. Revisa tu conexión a internet y recarga la página, o guarda el archivo como .csv.');
+  }
+  var text=await file.text();
+  return {engine:'Texto/CSV',sheets:[{name:'Texto',rows:csvToRows(text)}]};
+}
+/* Objetivo 1 = VERDE · Objetivo 2 = LILA · compartido = ÁMBAR */
+var PALETTE=['#34d399','#a78bfa','#f59e0b','#f472b6','#22d3ee','#ff4757'];
+var SHARED_COLOR='#ffb020';
+var state={cases:[],activeId:null,tab:'dash',diag:[],mapFocus:null};
+var F={from:'',to:'',dir:'ALL',contact:'',canton:'',loc:''};
+var colorMode='ubic';   /* ubic | canton | dia | off */
+function activeCase(){ for(var i=0;i<state.cases.length;i++) if(state.cases[i].id===state.activeId) return state.cases[i]; return null; }
+function sharedNumbers(){
+  var s={};
+  state.cases.forEach(function(cs){ cs.contacts.forEach(function(ct,num){ s[num]=(s[num]||0)+1; }); });
+  Object.keys(s).forEach(function(k){ if(s[k]<2) delete s[k]; });
+  return s;
+}
+function passF(c,skipLoc){
+  if(F.dir!=='ALL'&&c.dir!==F.dir) return false;
+  if(F.contact&&c.contact!==F.contact) return false;
+  if(F.canton&&c.cantonT!==F.canton) return false;
+  if(F.from&&c.fecha&&c.fecha<F.from) return false;
+  if(F.to&&c.fecha&&c.fecha>F.to) return false;
+  if(!skipLoc&&F.loc&&curKey(c)!==F.loc) return false;
+  return true;
+}
+function filteredCalls(){
+  var cs=activeCase(); if(!cs) return [];
+  return cs.calls.filter(function(c){ return passF(c,false); });
+}
+function finalizeCalls(calls,target,fileName){
+  return calls.map(function(c,i){
+    var dir=(c.origenN===target)?'SALIENTE':((c.destinoN===target)?'ENTRANTE':((c.tipo==='SALIENTE'||c.tipo==='ENTRANTE')?c.tipo:'TERCEROS'));
+    var contact=(dir==='SALIENTE')?c.destinoN:c.origenN;
+    var geoT=(dir==='SALIENTE')?c.geoO:((dir==='ENTRANTE')?c.geoD:null);
+    var o=Object.assign({},c);
+    o.id=fileName+'#'+i; o.file=fileName; o.dir=dir; o.contact=contact; o.target=target;
+    o.geoT=geoT; o.cantonT=geoT?(geoT.canton||''):'';
+    o.imeiT=(dir==='SALIENTE')?c.imeiO:((dir==='ENTRANTE')?c.imeiD:null);
+    o.imsiT=(dir==='SALIENTE')?c.imsiO:((dir==='ENTRANTE')?c.imsiD:null);
+    o.imeiC=(dir==='SALIENTE')?c.imeiD:c.imeiO;
+    o.imsiC=(dir==='SALIENTE')?c.imsiD:c.imsiO;
+    return o;
+  }).sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+}
+function buildContacts(calls,target){
+  var M=new Map();
+  calls.forEach(function(c){
+    if(!c.contact||c.contact===target||c.dir==='TERCEROS') return;
+    var ct=M.get(c.contact);
+    if(!ct){
+      ct={num:c.contact,calls:0,min:0,inC:0,outC:0,first:null,last:null,
+        cantons:new Map(),geos:new Map(),imeis:new Map(),imsis:new Map(),
+        hours:new Array(24).fill(0),list:[]};
+      M.set(c.contact,ct);
+    }
+    ct.calls++; ct.min+=c.dur; ct.list.push(c);
+    if(c.dir==='ENTRANTE') ct.inC++; else ct.outC++;
+    if(c.fecha){ if(!ct.first||c.fecha<ct.first) ct.first=c.fecha; if(!ct.last||c.fecha>ct.last) ct.last=c.fecha; }
+    var gc=(c.dir==='SALIENTE')?c.geoD:c.geoO;
+    if(gc){
+      var k=(gc.canton||'—')+'|'+(gc.dir||'—');
+      ct.geos.set(k,(ct.geos.get(k)||0)+1);
+      if(gc.canton) ct.cantons.set(gc.canton,(ct.cantons.get(gc.canton)||0)+1);
+    }
+    if(c.imeiC) ct.imeis.set(c.imeiC,(ct.imeis.get(c.imeiC)||0)+1);
+    if(c.imsiC) ct.imsis.set(c.imsiC,(ct.imsis.get(c.imsiC)||0)+1);
+    if(c.ts!=null) ct.hours[new Date(c.ts).getUTCHours()]++;
+  });
+  return M;
+}
+function registerCase(fileName,parsed){
+  var calls=parsed.calls,info=parsed.info;
+  state.diag.push(info);
+  if(!calls.length) return null;
+  var freq={},best=0,target=info.targetHint||info.tokenTarget||null;
+  calls.forEach(function(c){ [c.origenN,c.destinoN].forEach(function(n){ if(n) freq[n]=(freq[n]||0)+1; }); });
+  if(target&&!freq[target]) target=null;
+  if(!target){ for(var k in freq){ if(freq[k]>best){ best=freq[k]; target=k; } } }
+  info.targetSource=(info.targetHint&&info.targetHint===target)?'encabezado del reporte':'frecuencia de aparición';
+  var fin=finalizeCalls(calls,target,fileName);
+  var existing=null;
+  state.cases.forEach(function(c2){ if(c2.target===target) existing=c2; });
+  if(existing){
+    existing.calls=existing.calls.concat(fin);
+    existing.contacts=buildContacts(existing.calls,existing.target);
+    existing.rebuildMeta(); existing.logs.push(info);
+    state.activeId=existing.id;
+    return {cs:existing,target:target};
+  }
+  var cs={id:'C'+Date.now(),name:fileName,target:target,color:PALETTE[state.cases.length%PALETTE.length],
+    calls:fin,contacts:buildContacts(fin,target),logs:[info]};
+  cs.rebuildMeta=function(){
+    var ds=this.calls.map(function(c2){ return c2.fecha; }).filter(Boolean).sort();
+    this.first=ds[0]||''; this.last=ds[ds.length-1]||'';
+  };
+  cs.rebuildMeta();
+  state.cases.push(cs); state.activeId=cs.id;
+  return {cs:cs,target:target};
+}
+function showApp(){
+  $('#loader').style.display='none';
+  $('#appHead').style.display='flex';
+  $('#filterBar').style.display='flex';
+  $('#tabs').style.display='flex';
+}
+function ingest(parsed,fname){
+  var res=registerCase(fname,parsed);
+  if(res){
+    showApp(); resetFilters(true); renderAll(); switchTab('dash');
+    toast('✔ '+esc(fname)+'<br>Estilo: <b>'+esc(parsed.info.style)+'</b> · Objetivo <b class="mono obj">'+esc(res.target)+'</b> · <b>'+parsed.calls.length+'</b> llamadas únicas ('+parsed.info.duplicates+' duplicados fusionados)','ok');
+  } else {
+    renderLogTab();
+    toast(esc(fname)+': no se extrajeron llamadas. Abre <b>Registro de carga</b> → “Copiar diagnóstico”.','err');
+  }
+}
+function doPaste(boxId,fname,style){
+  var text=document.getElementById(boxId).value;
+  if(!text.trim()){ toast('Primero pega el contenido del reporte.','err'); return; }
+  toast('<span class="spin"></span> Analizando…');
+  setTimeout(function(){
+    var parsed=analyzeLines(linesFromText(text),fname,'Portapapeles',style);
+    ingest(parsed,fname);
+  },30);
+}
+async function doFiles(fileList,style){
+  var files=Array.prototype.slice.call(fileList);
+  if(!files.length) return;
+  toast('<span class="spin"></span> Procesando '+files.length+' archivo(s)…');
+  for(var i=0;i<files.length;i++){
+    var f=files[i];
+    try{
+      var rd=await readSheets(f);
+      var lines=linesFromSheets(rd.sheets);
+      var parsed=analyzeLines(lines,f.name,rd.engine,style);
+      ingest(parsed,f.name);
+    }catch(e){ showErr(e); }
+  }
+}
+function selfTest(){
+  var r={claro:false,cnt:false,tigo:false,msg:''};
+  var claroTxt=[
+    '593992310914\t593969943158\t0992310914\t860630068030540\t860630068030540\t740010188666554\t740010188666554\t51264804\t-1.806583333332999\t-79.53108333333001\tBABAHOYO\tLOS RIOS\tAvenida Principal; Bypass\t51264804\t-1.806583333332999\t-79.53108333333001\tBABAHOYO\tLOS RIOS\tAvenida Principal; Bypass\t2026-04-20\t22:45:25\t33\t22:46:06\t2\tENTRANTE',
+    '593992310914\t593969943158\t0992310914\t860630068030540\t860630068030540\t740010188666554\t740010188666554\t51264804\t-1.806583333332999\t-79.53108333333001\tBABAHOYO\tLOS RIOS\tAvenida Principal; Bypass\t51264804\t-1.806583333332999\t-79.53108333333001\tBABAHOYO\tLOS RIOS\tAvenida Principal; Bypass\t2026-04-20\t22:45:26\t34\t22:46:06\t11\tENTRANTE',
+    '593969943158\t593994560536\t0994560536\t351692294545490\t\t740010188666554\t\t51264784\t-1.537611111111005\t-79.537611111111005\tBABAHOYO\tLOS RIOS\tCalles General Barona y Barreiro\t51264784\t-1.537611111111005\t-79.537611111111005\tBABAHOYO\tLOS RIOS\tCalles General Barona y Barreiro\t2026-04-20\t19:44:32\t50\t19:45:43\t1\tSALIENTE'
+  ].join('\n');
+  var pc=analyzeLines(linesFromText(claroTxt),'selftest','t','CLARO');
+  r.claro=(pc.calls.length===2&&pc.info.tokenTarget==='0969943158'&&pc.calls[0].imeiO==='351692294545490');
+  var cntTxt=[
+    '961974696\t981032670\t860253066320\t\t867414069084\t\t10691\tGUA_GYE_BEL\tGUAYAS\tGUAYAQUIL\tFEBRES CORDERO\t-2.19308\t-79.92252\t35\tCalle Febres Cordero\t\t\t\t\t01/02/2026\t15:23:46\t81\tENTRANTE',
+    '981032670\t961974696\t867414069084\t740020250031\t860253066320\t\t10141\tGUA_GYE_PUE\tGUAYAS\tGUAYAQUIL\tGUAYAQUIL\t-2.18556\t-79.900472\t270\tAv Aurelio Estrada\t\t\t\t\t02/02/2026\t10:41:02\t54\tSALIENTE'
+  ].join('\n');
+  var pn=analyzeLines(linesFromText(cntTxt),'selftest','t','CNT');
+  r.cnt=(pn.calls.length===2&&pn.info.tokenTarget==='0981032670'&&pn.calls[1].imsiO==='740020250031');
+  /* Tigo: 2 llamadas = 4 filas (Entrante/Saliente), con fusión a 17-22 s */
+  var tigoTxt=[
+    '01-06-2026\t07:34:11\tEntrante\t145\t979256913\t358434706396210\t740000150155734\t7182526\t-0.137669\t-78.492753\t\t\t\t\t\t2G\tN\tCalle Febres Cordero\tCalle X',
+    '01-06-2026\t07:34:28\tSaliente\t136\t958625802\t\t\t\t-1\t\t\t\t\t\t2G\tN\t\t',
+    '02-06-2026\t08:04:32\tEntrante\t0\t979256913\t\t\t\t-1\t\t\t\t\t\t2G\tN\t\t',
+    '02-06-2026\t08:04:54\tSaliente\t0\t958625802\t\t\t\t-1\t\t\t\t\t\t2G\tN\t\t',
+    '03-06-2026\t10:49:49\tEntrante\t16\t939871820\t\t\t\t-1\t\t\t\t\t\t2G\tN\t\t',
+    '03-06-2026\t10:50:01\tSaliente\t143\t958625802\t\t\t\t-1\t\t\t\t\t\t2G\tN\t\t'
+  ].join('\n');
+  var pt=analyzeLines(linesFromText(tigoTxt),'selftest','t','TIGO');
+  r.tigo=(pt.calls.length===3&&pt.info.tokenTarget==='0958625802'&&pt.calls[0].origenN==='0979256913'&&pt.calls[0].geoO.lat===-0.137669&&pt.calls[0].dur===145);
+  r.msg='Claro '+(r.claro?'✔':'✗')+' · CNT '+(r.cnt?'✔':'✗')+' · Tigo '+(r.tigo?'✔':'✗')+
+    (r.claro?'':' [Claro: '+pc.calls.length+', obj '+(pc.info.tokenTarget||'—')+']')+
+    (r.cnt?'':' [CNT: '+pn.calls.length+', obj '+(pn.info.tokenTarget||'—')+']')+
+    (r.tigo?'':' [Tigo: '+pt.calls.length+', obj '+(pt.info.tokenTarget||'—')+']');
+  return r;
+}
+function runSelfTest(){
+  var st=$('#stSelf'),res;
+  try{ res=selfTest(); }catch(e){ st.className='bad'; st.textContent='✗ Error en auto-test: '+esc(e.message); showErr(e); return; }
+  if(res.claro&&res.cnt&&res.tigo){ st.className='ok'; st.textContent='✔ Motor verificado — '+res.msg; }
+  else { st.className='bad'; st.textContent='✗ Motor con problemas — '+esc(res.msg); }
+}
+function resetFilters(silent){
+  var cs=activeCase();
+  F.from='';F.to='';F.dir='ALL';F.contact='';F.canton='';F.loc='';
+  $('#fFrom').value=''; $('#fTo').value=''; $('#fDir').value='ALL'; $('#fContact').value=''; $('#fCanton').value='';
+  if(cs){
+    var ct=$('#fContact'); ct.innerHTML='<option value="">Todos</option>';
+    Array.from(cs.contacts.values()).sort(function(a,b){ return b.calls-a.calls; }).forEach(function(c2){
+      var o=document.createElement('option'); o.value=c2.num; o.textContent=c2.num; ct.appendChild(o);
+    });
+    var cn=$('#fCanton'); cn.innerHTML='<option value="">Todos</option>';
+    var set={}; cs.calls.forEach(function(c2){ if(c2.cantonT) set[c2.cantonT]=1; });
+    Object.keys(set).sort().forEach(function(k){ var o=document.createElement('option'); o.value=k; o.textContent=k; cn.appendChild(o); });
+  }
+  if(!silent) renderActive();
+}
+function switchTab(t){
+  state.tab=t;
+  document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on',b.dataset.tab===t); });
+  document.querySelectorAll('.panel').forEach(function(p){ p.classList.toggle('on',p.id==='p-'+t); });
+  renderActive();
+}
+function renderActive(){
+  try{
+    if(state.tab==='dash') renderDashboard();
+    else if(state.tab==='mapa') renderMap();
+    else if(state.tab==='grafo') renderGraph();
+  }catch(e){ showErr(e); }
+}
+function renderAll(){
+  renderCaseChips(); renderHeaderInfo(); renderLogTab(); renderContactsTab(); renderActive();
+}
+function ltab(t){
+  document.querySelectorAll('.ltab').forEach(function(b){ b.classList.toggle('on',b.dataset.ltab===t); });
+  document.querySelectorAll('.lpane').forEach(function(p){ p.style.display=(p.id==='lp-'+t)?'block':'none'; });
+}
+function renderCaseChips(){
+  var w=$('#caseChips'); w.innerHTML='';
+  state.cases.forEach(function(cs){
+    var d=document.createElement('div');
+    d.className='chip'+(cs.id===state.activeId?' active':'');
+    d.style.color=cs.color;
+    d.innerHTML='<span class="dot" style="background:'+cs.color+'"></span><span style="color:'+(cs.id===state.activeId?cs.color:'inherit')+'">'+esc(cs.target)+'</span>';
+    d.onclick=function(){ try{ state.activeId=cs.id; state.mapFocus=null; resetFilters(true); renderAll(); }catch(e){ showErr(e); } };
+    w.appendChild(d);
+  });
+}
+function renderHeaderInfo(){
+  var cs=activeCase(); if(!cs){ $('#caseInfo').innerHTML=''; return; }
+  $('#caseInfo').innerHTML='Objetivo <b class="obj">'+esc(cs.target)+'</b> · '+fmtFC(cs.first)+'–'+fmtFC(cs.last)+' · <b>'+cs.calls.length+'</b> llamadas · '+cs.contacts.size+' contactos';
+}
+var timelineChart=null;
+function dailyModal(cs,key){
+  var byDay=new Map();
+  cs.calls.forEach(function(c){
+    var v=c[key]; if(!v||!c.fecha) return;
+    if(!byDay.has(c.fecha)) byDay.set(c.fecha,new Map());
+    var m=byDay.get(c.fecha); m.set(v,(m.get(v)||0)+1);
+  });
+  return Array.from(byDay.entries()).sort(function(a,b){ return a[0]<b[0]?-1:1; }).map(function(e){
+    var bk=null,bn=0;
+    e[1].forEach(function(v,k){ if(v>bn){ bn=v; bk=k; } });
+    return {fecha:e[0],v:bk};
+  });
+}
+function computeAlerts(cs,calls){
+  var A=[],i;
+  var dI=dailyModal(cs,'imeiT'),dS=dailyModal(cs,'imsiT');
+  for(i=1;i<dI.length;i++){
+    if(dI[i].v&&dI[i-1].v&&dI[i].v!==dI[i-1].v){
+      var sP=null,sN=null;
+      dS.forEach(function(x){ if(x.fecha<=dI[i-1].fecha) sP=x.v; });
+      dS.forEach(function(x){ if(x.fecha>=dI[i].fecha&&!sN) sN=x.v; });
+      var sameI=sP&&sN&&sP===sN;
+      A.push({lvl:'high',icon:'▦',t:'Cambio de IMEI detectado',
+        x:'<span class="mono">'+esc(dI[i-1].v)+'</span> → <span class="mono">'+esc(dI[i].v)+'</span> desde el <b>'+fmtFecha(dI[i].fecha)+'</b>. '+
+        (sameI?'Conserva el IMSI → <b>cambio de equipo con la misma línea</b>.':'El IMSI también cambió.')});
+      break;
+    }
+  }
+  for(i=1;i<dS.length;i++){
+    if(dS[i].v&&dS[i-1].v&&dS[i].v!==dS[i-1].v){
+      A.push({lvl:'high',icon:'▤',t:'Cambio de SIM conservando equipo',
+        x:'IMSI <span class="mono">'+esc(dS[i-1].v)+'</span> → <span class="mono">'+esc(dS[i].v)+'</span> desde el <b>'+fmtFecha(dS[i].fecha)+'</b>.'});
+      break;
+    }
+  }
+  var night=calls.filter(function(c){ return c.ts!=null&&new Date(c.ts).getUTCHours()<6; });
+  if(night.length){
+    var det=night.slice(0,6).map(function(c){ return fmtFC(c.fecha)+' '+c.hora+' → '+esc(c.contact); }).join(' · ');
+    A.push({lvl:'med',icon:'☾',t:night.length+' llamada(s) nocturna(s) 00:00–06:00',x:det+(night.length>6?' …':'')});
+  }
+  if(cs.first&&cs.last&&isFinite(Date.parse(cs.first))&&isFinite(Date.parse(cs.last))){
+    var r0=Date.parse(cs.first),r1=Date.parse(cs.last),span=Math.max(1,r1-r0);
+    cs.contacts.forEach(function(ct){
+      if(ct.calls>=5&&ct.last&&isFinite(Date.parse(ct.last))&&r1-Date.parse(ct.last)>Math.max(span*0.2,7*86400000))
+        A.push({lvl:'low',icon:'∅',t:'El contacto '+esc(ct.num)+' cesó su actividad',x:'Última llamada el '+fmtFecha(ct.last)+' tras '+ct.calls+' contactos.'});
+      if(ct.calls>=5&&ct.first&&isFinite(Date.parse(ct.first))&&Date.parse(ct.first)-r0>span*0.7)
+        A.push({lvl:'low',icon:'+',t:'Contacto nuevo tardío: '+esc(ct.num),x:'Primera aparición el '+fmtFecha(ct.first)+'.'});
+    });
+  }
+  return A;
+}
+function topGeos(cs){
+  var M=new Map();
+  cs.calls.forEach(function(c){
+    if(c.geoT&&(c.geoT.dir||c.geoT.canton)){
+      var k=(c.geoT.dir||'—')+'||'+(c.geoT.canton||'');
+      M.set(k,(M.get(k)||0)+1);
+    }
+  });
+  return Array.from(M.entries()).sort(function(a,b){ return b[1]-a[1]; });
+}
+function detectMoves(cs){
+  var out=[],prev=null;
+  cs.calls.forEach(function(c){
+    if(c.geoT&&c.geoT.canton&&c.ts!=null){
+      if(prev&&c.geoT.canton!==prev.c.geoT.canton&&(c.ts-prev.c.ts)>4*3600000)
+        out.push({fecha:c.fecha,from:prev.c.geoT.canton,to:c.geoT.canton,dir:prev.c.geoT.dir,dirTo:c.geoT.dir});
+      prev={c:c};
+    }
+  });
+  return out;
+}
+function renderDashboard(){
+  var cs=activeCase(),grid=$('#dashGrid');
+  if(!cs){ grid.innerHTML='<div class="card" style="grid-column:1/-1">Carga un reporte (CLARO, CNT, MOVISTAR/TIGO u Otra) o pulsa “Ver con datos de ejemplo”.</div>'; return; }
+  var calls=filteredCalls();
+  var contacts=new Map(),min=0,ent=0,sal=0;
+  var days={},hours=new Array(24).fill(0),week=new Array(7*24).fill(0);
+  calls.forEach(function(c){
+    min+=c.dur;
+    if(c.dir==='ENTRANTE') ent++; else if(c.dir==='SALIENTE') sal++;
+    if(c.contact&&c.contact!==cs.target) contacts.set(c.contact,(contacts.get(c.contact)||0)+1);
+    if(c.fecha) days[c.fecha]=1;
+    if(c.ts!=null){ var d=new Date(c.ts); hours[d.getUTCHours()]++; week[((d.getUTCDay()+6)%7)*24+d.getUTCHours()]++; }
+  });
+  var imeis={}; cs.calls.forEach(function(c){ if(c.imeiT) imeis[c.imeiT]=1; });
+  function kpi(v,l){ return '<div class="kpi"><div class="v">'+v+'</div><div class="l">'+l+'</div></div>'; }
+  var alerts=computeAlerts(cs,calls);
+  var rank=Array.from(cs.contacts.values()).sort(function(a,b){ return b.calls-a.calls; }).slice(0,15);
+  var maxC=rank.length?rank[0].calls:1;
+  var sh=sharedNumbers();
+  var alertHtml=alerts.length?alerts.map(function(a){
+    return '<div class="alert a-'+a.lvl+'"><div class="ico">'+a.icon+'</div><div class="tx"><b>'+esc(a.t)+'</b><span>'+a.x+'</span></div></div>';
+  }).join(''):'<div class="alert a-low"><div class="ico">✓</div><div class="tx"><b>Sin alertas</b><span>Sin patrones atípicos.</span></div></div>';
+  var rankHtml='<table class="rank"><thead><tr><th>#</th><th>Número</th><th style="width:34%">Volumen</th><th>Min</th><th>E/S</th><th>Primera</th><th>Última</th><th></th></tr></thead><tbody>'+
+    rank.map(function(ct,i){
+      var shMark=sh[ct.num]?' <span style="color:var(--amber);font-size:9.5px" title="Contacto compartido entre objetivos">● COMPARTIDO</span>':'';
+      return '<tr class="r" data-num="'+esc(ct.num)+'"><td>'+(i+1)+'</td><td class="mono">'+esc(ct.num)+shMark+'</td>'+
+      '<td><div class="rbar"><i style="width:'+Math.round(ct.calls/maxC*100)+'%"></i></div><span style="color:var(--tx2);font-size:10.5px">'+ct.calls+'</span></td>'+
+      '<td class="mono">'+fmtMin(ct.min)+'</td><td><span class="badge b-in">'+ct.inC+'</span> <span class="badge b-out">'+ct.outC+'</span></td>'+
+      '<td class="mono" style="font-size:10.5px">'+fmtFC(ct.first)+'</td><td class="mono" style="font-size:10.5px">'+fmtFC(ct.last)+'</td>'+
+      '<td><button class="rk-map" data-num="'+esc(ct.num)+'" style="padding:2px 7px;font-size:10px">MAPA</button></td></tr>';
+    }).join('')+'</tbody></table>';
+  var dl=['L','M','M','J','V','S','D'];
+  var heat='<div class="heatgrid"><div></div>',h,d;
+  for(h=0;h<24;h++) heat+='<div class="hd">'+h+'</div>';
+  for(d=0;d<7;d++){
+    heat+='<div class="hl">'+dl[d]+'</div>';
+    for(h=0;h<24;h++){
+      var v=week[d*24+h],al=Math.min(1,v/6);
+      heat+='<div class="hcell" style="'+(v?('background:rgba(255,176,32,'+(0.15+al*0.85)+')'):'')+'" title="'+dl[d]+' '+pad(h)+':00 — '+v+'"></div>';
+    }
+  }
+  heat+='</div>';
+  var moves=detectMoves(cs),tg=topGeos(cs).slice(0,3),movesHtml='';
+  if(tg.length) movesHtml+='<p><b>Puntos de permanencia:</b> '+tg.map(function(e){
+    var parts=e[0].split('||'); return '<span class="m">'+esc(parts[0]==='—'?parts[1]:parts[0])+'</span> ('+e[1]+' reg.)';
+  }).join(' · ')+'</p>';
+  if(moves.length) movesHtml+='<table class="moves">'+moves.slice(0,14).map(function(m){
+    return '<tr><td>'+fmtFecha(m.fecha)+'</td><td>'+esc(m.from)+' <span class="arrow">→</span> <b>'+esc(m.to)+'</b></td><td style="color:var(--tx3)">'+esc((m.dir||'').slice(0,40))+' → '+esc((m.dirTo||'').slice(0,40))+'</td></tr>';
+  }).join('')+'</table>';
+  else movesHtml+='<p style="color:var(--tx2)">Sin desplazamientos entre cantones.</p>';
+  var arr=Array.from(cs.contacts.values()).sort(function(a,b){ return b.calls-a.calls; });
+  var top=arr[0],busiest=0,i2;
+  for(i2=1;i2<24;i2++) if(hours[i2]>hours[busiest]) busiest=i2;
+  var summ='<p>Entre el <b>'+fmtFecha(cs.first)+'</b> y el <b>'+fmtFecha(cs.last)+'</b>, el objetivo <span class="m obj">'+esc(cs.target)+'</span> registró <b>'+calls.length+'</b> llamadas únicas con <b>'+contacts.size+'</b> contactos (<b>'+fmtMin(min)+'</b> min): '+ent+' entrantes / '+sal+' salientes.</p>';
+  if(top){
+    var cantTop=null,bn=0;
+    top.cantons.forEach(function(vv,k){ if(vv>bn){ bn=vv; cantTop=k; } });
+    summ+='<p>Contacto principal: <span class="m">'+esc(top.num)+'</span> con <b>'+top.calls+'</b> llamadas ('+fmtMin(top.min)+' min)'+(cantTop?', en <b>'+esc(cantTop)+'</b>':'')+'. Le siguen '+arr.slice(1,4).map(function(x){ return '<span class="m">'+esc(x.num)+'</span> ('+x.calls+')'; }).join(', ')+'.</p>';
+  }
+  summ+='<p>Actividad concentrada alrededor de las <b>'+pad(busiest)+':00</b>'+(hours.slice(0,6).some(function(v){ return v>0; })?', con llamadas nocturnas.':'.</p>');
+  var ic=null; alerts.forEach(function(a){ if(a.icon==='▦'&&!ic) ic=a; });
+  if(ic) summ+='<p>'+ic.t+': '+ic.x+'</p>';
+  var cantones={}; cs.calls.forEach(function(c){ if(c.cantonT) cantones[c.cantonT]=1; });
+  var nCan=Object.keys(cantones).length;
+  if(nCan>1) summ+='<p>Movimiento en <b>'+nCan+'</b> cantones: '+Object.keys(cantones).sort().map(esc).join(', ')+'. Ver trayecto completo en el mapa.</p>';
+  var shList=Object.keys(sh);
+  if(shList.length) summ+='<p><b>Vínculo entre casos:</b> '+shList.length+' contacto(s) compartido(s) con otros objetivos (ámbar en el mapa/grafo): '+shList.slice(0,8).map(function(n){ return '<span class="m">'+esc(n)+'</span>'; }).join(', ')+(shList.length>8?' …':'')+'.</p>';
+  grid.innerHTML=
+    '<div class="kpis">'+kpi('<span class="obj">'+calls.length+'</span>','Llamadas únicas')+kpi(contacts.size,'Contactos')+kpi(fmtMin(min),'Minutos')+kpi(Object.keys(days).length,'Días')+kpi(ent,'Entrantes')+kpi(sal,'Salientes')+kpi(Object.keys(imeis).length,'IMEIs objetivo')+'</div>'+
+    '<div class="card c-alerts"><h3>Alertas automáticas <span class="n">'+alerts.length+'</span></h3>'+alertHtml+'</div>'+
+    '<div class="card c-rank"><h3>Ranking de contactos (clic = ficha)</h3><div style="max-height:330px;overflow:auto">'+rankHtml+'</div></div>'+
+    '<div class="card c-chart"><h3>Llamadas por día</h3><div class="chart-wrap"><canvas id="chTimeline"></canvas></div></div>'+
+    '<div class="card c-heat"><h3>Mapa de calor horario</h3>'+heat+'</div>'+
+    '<div class="card c-moves"><h3>Desplazamientos del objetivo</h3>'+movesHtml+'</div>'+
+    '<div class="card c-summary"><h3>Resumen de inteligencia</h3><div class="summary">'+summ+'</div></div>';
+  grid.querySelectorAll('tr.r').forEach(function(tr){
+    tr.addEventListener('click',function(e){
+      try{ if(e.target.closest('.rk-map')) return; openContact(tr.dataset.num); }catch(err){ showErr(err); }
+    });
+  });
+  grid.querySelectorAll('.rk-map').forEach(function(b){
+    b.addEventListener('click',function(e){
+      try{ e.stopPropagation(); focusContactOnMap(b.dataset.num); }catch(err){ showErr(err); }
+    });
+  });
+  var labels=[],dc=[],mc=[];
+  if(cs.first&&cs.last){
+    var dd=Date.parse(cs.first),end=Date.parse(cs.last);
+    if(isFinite(dd)&&isFinite(end)){
+      var mapD={},mapM={};
+      calls.forEach(function(c){ if(c.fecha){ mapD[c.fecha]=(mapD[c.fecha]||0)+1; mapM[c.fecha]=(mapM[c.fecha]||0)+c.dur; } });
+      while(dd<=end&&labels.length<400){
+        var k3=new Date(dd).toISOString().slice(0,10);
+        labels.push(fmtFC(k3)); dc.push(mapD[k3]||0); mc.push(Math.round((mapM[k3]||0)/60*10)/10);
+        dd+=86400000;
+      }
+    }
+  }
+  var cv=document.getElementById('chTimeline');
+  if(cv&&window.Chart&&labels.length){
+    if(timelineChart){ timelineChart.destroy(); timelineChart=null; }
+    timelineChart=new Chart(cv.getContext('2d'),{data:{labels:labels,datasets:[
+      {type:'bar',label:'Llamadas',data:dc,backgroundColor:'rgba(255,176,32,.55)',borderColor:'#ffb020',borderWidth:1,yAxisID:'y'},
+      {type:'line',label:'Minutos',data:mc,borderColor:'#22d3ee',tension:.3,pointRadius:0,borderWidth:2,yAxisID:'y2'}]},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{labels:{color:'#8ea0b5',boxWidth:12,font:{size:10}}}},
+        scales:{x:{ticks:{color:'#5c6b80',maxRotation:0,autoSkip:true,font:{size:9}},grid:{color:'rgba(35,43,56,.5)'}},
+          y:{ticks:{color:'#8ea0b5'},grid:{color:'rgba(35,43,56,.5)'}},
+          y2:{position:'right',ticks:{color:'#22d3ee'},grid:{display:false}}}}});
+  }
+}
+/* ================== MAPA ================== */
+var map=null,LY=null,baseLayer=null,focusMarkers=[];
+var BASEMAPS={
+  oscuro:{url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',dark:true,attribution:'© OpenStreetMap'},
+  claro:{url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',dark:false,attribution:'© OpenStreetMap'},
+  satelite:{url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',dark:false,maxZoom:18,attribution:'© Esri · © OpenStreetMap'}
+};
+function ensureMap(){
+  if(map||!window.L) return;
+  map=L.map('map',{zoomControl:true,preferCanvas:true}).setView([-1.2,-78.6],8);
+  LY={route:L.layerGroup().addTo(map),pts:L.layerGroup().addTo(map),sel:L.layerGroup().addTo(map),heat:null};
+  setBasemap();
+}
+function setBasemap(){
+  if(!map) return;
+  var v=document.getElementById('selBase').value;
+  var cfg=BASEMAPS[v]||BASEMAPS.oscuro;
+  if(baseLayer) map.removeLayer(baseLayer);
+  baseLayer=L.tileLayer(cfg.url,{maxZoom:cfg.maxZoom||19,attribution:cfg.attribution});
+  baseLayer.addTo(map);
+  map.getPane('tilePane').style.filter=cfg.dark?'invert(1) hue-rotate(180deg) brightness(.92) saturate(.75)':'none';
+}
+window.__openFicha=function(n){ openContact(n); };
+function pointPopup(c,idx,total){
+  var g=c.geoT||{};
+  var h='<div style="min-width:240px">';
+  if(idx!=null) h+='<div class="psub">Llamada '+(idx+1)+' de '+(total||'?')+' con este contacto</div>';
+  h+='<div class="psub">Comunicación</div>'+
+    '<div style="font:700 13px var(--mono);margin-bottom:4px"><span class="obj">'+esc(c.target)+'</span> ↔ <span style="color:var(--amber)">'+esc(c.contact||'SERVICIO / BUZÓN')+'</span></div>'+
+    '<div class="psub">'+(c.dir==='SALIENTE'?'⬆ SALIENTE del objetivo':'⬇ ENTRANTE al objetivo')+'</div>'+
+    '<table class="ptable">'+
+    '<tr><td>Fecha / Hora</td><td>'+fmtFecha(c.fecha)+' · '+(c.hora||'—')+'</td></tr>'+
+    '<tr><td>Duración</td><td>'+fmtDur(c.dur)+'</td></tr>'+
+    (g.dir?'<tr><td>Ubicación</td><td>'+esc(g.dir)+'</td></tr>':'')+
+    '<tr><td>Cantón</td><td>'+esc(g.canton||'—')+(g.prov?' · '+esc(g.prov):'')+'</td></tr>'+
+    (g.celda?'<tr><td>Celda</td><td>'+esc(g.celda)+'</td></tr>':'')+
+    (c.imeiT?'<tr><td>IMEI objetivo</td><td>'+esc(c.imeiT)+'</td></tr>':'')+
+    '</table>'+
+    (c.contact?'<button class="pbtn" onclick="window.__openFicha(\''+esc(c.contact)+'\')">📋 Ver ficha completa del número</button>':'')+
+    '</div>';
+  return h;
+}
+function cityChipsRender(calls){
+  var w=document.getElementById('cityChips');
+  var counts={};
+  calls.forEach(function(c){ if(c.cantonT) counts[c.cantonT]=(counts[c.cantonT]||0)+1; });
+  var keys=Object.keys(counts).sort(function(a,b){ return counts[b]-counts[a]; });
+  if(!keys.length){ w.innerHTML=''; return; }
+  w.innerHTML='<div class="logsec" style="margin:0 0 4px">CIUDADES DEL OBJETIVO ('+keys.length+') · CLICK FILTRA</div>'+
+    keys.map(function(k){
+      return '<span class="chip'+(F.canton===k?' active':'')+'" data-canton="'+esc(k)+'"><span class="dot" style="background:var(--amber)"></span>'+esc(k)+' <b style="color:var(--amber)">'+counts[k]+'</b></span>';
+    }).join('');
+  w.querySelectorAll('.chip').forEach(function(ch){
+    ch.onclick=function(){
+      F.canton=(F.canton===ch.dataset.canton)?'':ch.dataset.canton;
+      document.getElementById('fCanton').value=F.canton;
+      renderMap();
+    };
+  });
+}
+/* ============ COLOR POR UBICACIÓN DEL OBJETIVO ============ */
+var LOC_PAL=['#22d3ee','#f97316','#a3e635','#f472b6','#facc15','#60a5fa','#c084fc','#34d399','#fb7185','#2dd4bf','#e879f9','#fdba74'];
+function palColor(i){ return i<LOC_PAL.length?LOC_PAL[i]:'hsl('+Math.round((i*137.508)%360)+',70%,62%)'; }
+function dayRamp(t){ return 'hsl('+Math.round(270-270*t)+',85%,60%)'; }
+function locKey(c){ var g=c.geoT; if(!g||g.lat==null||g.lng==null) return ''; return g.lat.toFixed(4)+','+g.lng.toFixed(4); }
+function curKey(c){ return colorMode==='canton'?(c.geoT&&c.geoT.lat!=null?(c.cantonT||''):''):locKey(c); }
+function buildLocIndex(cs){
+  var ix={mode:colorMode,base:(cs&&cs.color)||'#ffb020',sites:[],map:new Map(),d0:'',d1:'',t0:NaN,t1:NaN};
+  if(!cs||colorMode==='off') return ix;
+  if(colorMode==='dia'){
+    var ds=[]; cs.calls.forEach(function(c){ if(c.geoT&&c.geoT.lat!=null&&c.fecha) ds.push(c.fecha); });
+    ds.sort(); ix.d0=ds[0]||''; ix.d1=ds[ds.length-1]||''; ix.t0=Date.parse(ix.d0); ix.t1=Date.parse(ix.d1);
+    return ix;
+  }
+  cs.calls.forEach(function(c){
+    if(!c.geoT||c.geoT.lat==null) return;
+    var k=curKey(c); if(!k) return;
+    var st=ix.map.get(k);
+    if(!st){ st={key:k,label:'',canton:c.cantonT||'',prov:c.geoT.prov||'',lat:c.geoT.lat,lng:c.geoT.lng,count:0,first:'',last:'',celdas:{}}; ix.map.set(k,st); }
+    st.count++;
+    if(!st.label) st.label=(colorMode==='canton')?k:(c.geoT.dir||c.geoT.canton||k);
+    if(c.geoT.celda) st.celdas[String(c.geoT.celda).replace(/^0+/,'')||'0']=1;
+    if(c.fecha){ if(!st.first||c.fecha<st.first) st.first=c.fecha; if(!st.last||c.fecha>st.last) st.last=c.fecha; }
+  });
+  ix.sites=Array.from(ix.map.values()).sort(function(a,b){ return b.count-a.count; });
+  ix.sites.forEach(function(st,i){ st.color=palColor(i); });
+  return ix;
+}
+function colorOf(ix,c){
+  if(!ix||ix.mode==='off') return ix?ix.base:'#ffb020';
+  if(ix.mode==='dia'){
+    if(!c.fecha||!isFinite(ix.t0)) return ix.base;
+    var t=ix.t1>ix.t0?(Date.parse(c.fecha)-ix.t0)/(ix.t1-ix.t0):0;
+    return dayRamp(Math.max(0,Math.min(1,t)));
+  }
+  var st=ix.map.get(curKey(c)); return st?st.color:ix.base;
+}
+function legendLocHtml(ix,baseCalls){
+  if(!ix||ix.mode==='off') return '';
+  if(ix.mode==='dia'){
+    return '<div class="lsec">Color por día de la llamada</div>'+
+      '<div style="height:9px;border-radius:5px;background:linear-gradient(90deg,'+[0,.25,.5,.75,1].map(dayRamp).join(',')+')"></div>'+
+      '<div style="display:flex;justify-content:space-between;font-family:var(--mono)"><span>'+fmtFC(ix.d0)+'</span><span>'+fmtFC(ix.d1)+'</span></div>';
+  }
+  var cnt={}; baseCalls.forEach(function(c){ if(c.geoT&&c.geoT.lat!=null){ var k=curKey(c); if(k) cnt[k]=(cnt[k]||0)+1; } });
+  var items=ix.sites.filter(function(st){ return cnt[st.key]; });
+  var h='<div class="lsec">'+(ix.mode==='canton'?'Cantones':'Ubicaciones')+' del objetivo ('+items.length+') · clic = aislar</div>';
+  h+=items.slice(0,40).map(function(st){
+    return '<div class="li'+(F.loc===st.key?' on':'')+'" data-loc="'+esc(st.key)+'" title="'+esc(st.label)+'"><span class="sw" style="background:'+st.color+'"></span><span class="lt">'+esc(st.label)+'</span><span class="n">'+cnt[st.key]+'</span></div>';
+  }).join('');
+  if(items.length>40) h+='<div style="color:var(--tx3)">… +'+(items.length-40)+' más</div>';
+  return h;
+}
+function sitePopup(st,cnt){
+  return '<div class="pnum" style="color:'+st.color+'">'+esc(st.label)+'</div><div class="psub">Ubicación del objetivo</div>'+
+    '<table class="ptable"><tr><td>Cantón</td><td>'+esc(st.canton||'—')+(st.prov?' · '+esc(st.prov):'')+'</td></tr>'+
+    '<tr><td>Registros</td><td>'+cnt+' llamada(s) visibles · '+st.count+' en total</td></tr>'+
+    '<tr><td>Primera → última</td><td>'+fmtFecha(st.first)+' → '+fmtFecha(st.last)+'</td></tr>'+
+    '<tr><td>Celdas</td><td>'+esc(Object.keys(st.celdas).join(', ')||'—')+'</td></tr>'+
+    '<tr><td>Coordenadas</td><td>'+st.lat.toFixed(5)+', '+st.lng.toFixed(5)+'</td></tr></table>';
+}
+function arrowAt(a,b,col,layer){
+  var mlat=(a[0]+b[0])/2,mlng=(a[1]+b[1])/2;
+  var ang=-Math.atan2(b[0]-a[0],(b[1]-a[1])*Math.cos(mlat*Math.PI/180))*180/Math.PI;
+  var icon=L.divIcon({className:'',html:'<div class="arw" style="color:'+col+';transform:rotate('+ang.toFixed(0)+'deg)">➤</div>',iconSize:[16,16],iconAnchor:[8,8]});
+  L.marker([mlat,mlng],{icon:icon,interactive:false,keyboard:false}).addTo(layer);
+}
+/* Traslados: se dibuja una línea solo cuando el objetivo CAMBIA de ubicación; color = ubicación de llegada */
+function drawFlows(ix,pts){
+  var prev=null,prevK='',flows=new Map(),segs=0;
+  pts.forEach(function(c){
+    var k=curKey(c); if(!k) return;
+    if(prev&&k!==prevK){
+      var a=[prev.geoT.lat,prev.geoT.lng],b=[c.geoT.lat,c.geoT.lng];
+      if(ix.mode==='dia'){
+        if(segs++<600){
+          var col=colorOf(ix,c);
+          L.polyline([a,b],{color:col,weight:2,opacity:.8})
+            .bindTooltip(fmtFC(prev.fecha)+' '+(prev.hora||'')+' → '+fmtFC(c.fecha)+' '+(c.hora||''),{sticky:true}).addTo(LY.route);
+          arrowAt(a,b,col,LY.route);
+        }
+      } else {
+        var fk=prevK+'>'+k, f=flows.get(fk);
+        if(!f){ f={a:a,b:b,n:0,col:colorOf(ix,c),from:prev,to:c}; flows.set(fk,f); }
+        f.n++;
+      }
+    }
+    prev=c; prevK=k;
+  });
+  flows.forEach(function(f){
+    var lf=(f.from.geoT.dir||f.from.cantonT||'?'), lt=(f.to.geoT.dir||f.to.cantonT||'?');
+    L.polyline([f.a,f.b],{color:f.col,weight:1.6+Math.min(3.5,Math.log(f.n+1)/Math.LN2*0.8),opacity:.8})
+      .bindTooltip(esc(lf.slice(0,50))+' → <b>'+esc(lt.slice(0,50))+'</b> · '+f.n+' vez/veces',{sticky:true}).addTo(LY.route);
+    arrowAt(f.a,f.b,f.col,LY.route);
+  });
+}
+function renderLegend(ix,baseCalls){
+  var el=document.getElementById('legendBox');
+  if(!el) return;
+  var locHtml=legendLocHtml(ix,baseCalls||[]);
+  var colored=ix&&ix.mode!=='off';
+  function bindLoc(){
+    el.querySelectorAll('.li').forEach(function(li){
+      li.onclick=function(){ try{ F.loc=(F.loc===li.dataset.loc)?'':li.dataset.loc; renderMap(); }catch(e){ showErr(e); } };
+    });
+  }
+  if(state.mapFocus){
+    el.innerHTML='<div><span class="sw" style="background:#f472b6"></span><b>Círculo №</b> — ubicaciones del objetivo con '+esc(state.mapFocus)+', en orden'+(colored?' · <b>el color indica la ubicación</b>':' (rosa)')+'</div>'+
+      '<div><span class="sw" style="background:#22d3ee"></span><b>Cian</b> — punta del contacto (opcional)</div>'+locHtml;
+    bindLoc(); return;
+  }
+  if(state.cases.length>1&&F.contact===''){
+    el.innerHTML=state.cases.map(function(cs){
+      return '<div><span class="sw" style="background:'+cs.color+'"></span><b>Objetivo '+esc(cs.target)+'</b> — cada llamada</div>';
+    }).join('')+
+    '<div><span class="sw" style="background:'+SHARED_COLOR+'"></span><b>Ámbar</b> — contacto compartido entre objetivos</div>'+
+    '<div style="margin-top:4px;color:var(--tx3)">Trayecto de cada objetivo en su color · activa “Punta del contacto” para ver el otro extremo</div>';
+    return;
+  }
+  var cs=activeCase();
+  el.innerHTML='<div>'+(colored?'<b>Cada punto = una llamada del objetivo '+esc(cs?cs.target:'')+'</b>, coloreado por '+(ix.mode==='canton'?'cantón':(ix.mode==='dia'?'día':'ubicación'))+'. <b>Click = ficha</b>':
+      '<span class="sw" style="background:'+(cs?cs.color:'#ffb020')+'"></span><b>Objetivo '+esc(cs?cs.target:'')+'</b> por llamada · <b>Click = ficha</b>')+'</div>'+
+    '<div><span class="sw" style="background:var(--red)"></span><b>Aro rojo</b> — punto fijo principal</div>'+
+    (colored&&ix.mode!=='dia'?'<div><b>➤</b> flecha = traslado de una ubicación a otra (color = destino; más grueso = más veces)</div>':'')+
+    locHtml;
+  bindLoc();
+}
+function callPass(c){
+  if(F.dir!=='ALL'&&c.dir!==F.dir) return false;
+  if(F.canton&&c.cantonT!==F.canton) return false;
+  if(F.from&&c.fecha&&c.fecha<F.from) return false;
+  if(F.to&&c.fecha&&c.fecha>F.to) return false;
+  return true;
+}
+function renderMap(){
+  var cs=activeCase();
+  if(!window.L){ $('#map').innerHTML='<div style="padding:20px;color:#5c6b80">El mapa necesita conexión (Leaflet).</div>'; renderCallList([]); return; }
+  ensureMap(); setTimeout(function(){ map.invalidateSize(); },60);
+  LY.route.clearLayers(); LY.pts.clearLayers(); LY.sel.clearLayers();
+  if(LY.heat){ map.removeLayer(LY.heat); LY.heat=null; }
+  focusMarkers=[];
+  var focus=state.mapFocus;
+  var fb=document.getElementById('focusBar');
+  var multi=!focus&&state.cases.length>1&&F.contact==='';
+  /* ===== MODO FOCO ===== */
+  if(focus){
+    var fcalls=filteredCalls().filter(function(c){ return c.contact===focus; })
+      .slice().sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+    var pts=fcalls.filter(function(c){ return c.geoT&&c.geoT.lat!=null; });
+    document.getElementById('focusNum').textContent=focus;
+    document.getElementById('focusCnt').textContent='· '+fcalls.length+' llamada(s) · '+pts.length+' ubicación(es)';
+    fb.classList.add('on');
+    var fix=buildLocIndex(cs);
+    cityChipsRender(fcalls);
+    renderCallList(fcalls,true);
+    renderLegend(fix,cs.calls.filter(function(c){ return c.contact===focus&&passF(c,true); }));
+    if(document.getElementById('chkRoute').checked&&pts.length>1){
+      L.polyline(pts.map(function(c){ return [c.geoT.lat,c.geoT.lng]; }),
+        {color:'#f472b6',weight:1.8,dashArray:'4 6',opacity:.7})
+        .bindTooltip('Orden cronológico con '+esc(focus),{sticky:true}).addTo(LY.route);
+    }
+    pts.forEach(function(c,i){
+      var fcol=(fix.mode==='off')?null:colorOf(fix,c);
+      var icon=L.divIcon({className:'',html:'<div class="ptnum-i"'+(fcol?' style="background:'+fcol+';box-shadow:0 0 8px '+fcol+'"':'')+'>'+(i+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]});
+      var m=L.marker([c.geoT.lat,c.geoT.lng],{icon:icon,riseOnHover:true});
+      m.bindPopup(pointPopup(c,i,fcalls.length),{maxWidth:320});
+      m.bindTooltip('#'+(i+1)+' · '+fmtFC(c.fecha)+' '+(c.hora||'')+' · '+esc(c.cantonT||(c.geoT.canton||'')),{direction:'top',offset:[0,-12],className:'ptool'});
+      m.addTo(LY.pts);
+      focusMarkers.push(m);
+    });
+    if(document.getElementById('chkPeer').checked){
+      fcalls.forEach(function(c){
+        var peer=(c.dir==='SALIENTE')?c.geoD:c.geoO;
+        if(peer&&peer.lat!=null){
+          var icon2=L.divIcon({className:'',html:'<div class="ptpeer-i"></div>',iconSize:[14,14],iconAnchor:[7,7]});
+          var m2=L.marker([peer.lat,peer.lng],{icon:icon2,opacity:.9});
+          m2.bindPopup('<div class="pnum">'+esc(c.contact)+'</div><div class="psub">Ubicación del contacto</div><table class="ptable">'+
+            '<tr><td>Fecha</td><td>'+fmtFecha(c.fecha)+' '+(c.hora||'')+'</td></tr>'+
+            (peer.dir?'<tr><td>Ubicación</td><td>'+esc(peer.dir)+'</td></tr>':'')+
+            '<tr><td>Cantón</td><td>'+esc(peer.canton||'—')+'</td></tr></table>',{maxWidth:300});
+          m2.addTo(LY.sel);
+          var tgt=(c.dir==='SALIENTE')?c.geoO:c.geoD;
+          if(tgt&&tgt.lat!=null) L.polyline([[tgt.lat,tgt.lng],[peer.lat,peer.lng]],{color:'#22d3ee',weight:1,dashArray:'3 5',opacity:.45}).addTo(LY.sel);
+        }
+      });
+    }
+    if(pts.length===1) map.setView([pts[0].geoT.lat,pts[0].geoT.lng],15);
+    else if(pts.length>1) map.fitBounds(L.latLngBounds(pts.map(function(c){ return [c.geoT.lat,c.geoT.lng]; })).pad(.2),{maxZoom:16});
+    if(!pts.length) toast('El contacto '+esc(focus)+' no tiene ubicaciones con coordenadas en el rango filtrado.','err');
+    return;
+  }
+  fb.classList.remove('on');
+  /* ===== MULTI-OBJETIVO ===== */
+  if(multi){
+    var sh=sharedNumbers();
+    var allCalls=[];
+    state.cases.forEach(function(cs){
+      cs.calls.forEach(function(c){ if(callPass(c)){ c._cColor=cs.color; allCalls.push(c); } });
+    });
+    cityChipsRender(allCalls);
+    renderCallList(allCalls,false);
+    renderLegend();
+    var allLL=[];
+    state.cases.forEach(function(cs){
+      var ptsM=cs.calls.filter(function(c){ return callPass(c)&&c.geoT&&c.geoT.lat!=null; })
+        .sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+      if(document.getElementById('chkRoute').checked&&ptsM.length>1){
+        L.polyline(ptsM.map(function(c){ return [c.geoT.lat,c.geoT.lng]; }),
+          {color:cs.color,weight:1.2,dashArray:'3 7',opacity:.45})
+          .bindTooltip('Movimiento de '+esc(cs.target),{sticky:true}).addTo(LY.route);
+      }
+      ptsM.forEach(function(c){
+        var isShared=!!sh[c.contact];
+        var col=isShared?SHARED_COLOR:cs.color;
+        var m=L.circleMarker([c.geoT.lat,c.geoT.lng],
+          {radius:isShared?5:4.5,color:isShared?'#ffffff':'#0b0e13',weight:isShared?1.6:1,fillColor:col,fillOpacity:.95});
+        m.bindPopup(pointPopup(c),{maxWidth:320});
+        m.bindTooltip(esc(c.contact)+(isShared?' ●':'')+' · '+fmtFC(c.fecha)+' '+(c.hora||''),{direction:'top',offset:[0,-7]});
+        m.addTo(LY.pts);
+        allLL.push([c.geoT.lat,c.geoT.lng]);
+      });
+    });
+    if(allLL.length) map.fitBounds(L.latLngBounds(allLL).pad(.12));
+    else toast('Sin coordenadas con los filtros actuales.','err');
+    return;
+  }
+  /* ===== VISTA DE UN CASO ===== */
+  var ix=buildLocIndex(cs);
+  var calls=filteredCalls();
+  cityChipsRender(calls);
+  calls.forEach(function(c){ c._cColor=(ix.mode!=='off'&&c.geoT&&c.geoT.lat!=null)?colorOf(ix,c):undefined; });
+  renderCallList(calls,false);
+  renderLegend(ix,cs.calls.filter(function(c){ return passF(c,true); }));
+  var pts2=calls.filter(function(c){ return c.geoT&&c.geoT.lat!=null; }).sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+  if(document.getElementById('chkRoute').checked&&pts2.length>1){
+    if(ix.mode==='off')
+      L.polyline(pts2.map(function(c){ return [c.geoT.lat,c.geoT.lng]; }),{color:'#5b6b7f',weight:1.4,dashArray:'3 7',opacity:.85})
+        .bindTooltip('Trayecto temporal del objetivo',{sticky:true}).addTo(LY.route);
+    else drawFlows(ix,pts2);
+  }
+  var cc=cs?cs.color:'#ffb020';
+  if(ix.mode==='ubic'){
+    var vis={}; pts2.forEach(function(c){ var k=curKey(c); vis[k]=(vis[k]||0)+1; });
+    ix.sites.forEach(function(st){
+      if(!vis[st.key]) return;
+      var halo=L.circleMarker([st.lat,st.lng],{radius:9+Math.min(12,Math.sqrt(vis[st.key])*1.3),color:st.color,weight:1.5,fillColor:st.color,fillOpacity:.16});
+      halo.bindPopup(sitePopup(st,vis[st.key]),{maxWidth:320});
+      halo.bindTooltip(esc(st.label.slice(0,60))+' · '+vis[st.key],{direction:'top',offset:[0,-10]});
+      halo.addTo(LY.pts);
+    });
+  }
+  pts2.forEach(function(c){
+    var pc=colorOf(ix,c);
+    var m=L.circleMarker([c.geoT.lat,c.geoT.lng],{radius:5.5,color:'#0b0e13',weight:1,fillColor:pc,fillOpacity:.95});
+    m.bindPopup(pointPopup(c),{maxWidth:320});
+    m.bindTooltip(esc(c.contact||'SERVICIO')+' · '+fmtFC(c.fecha)+' '+(c.hora||''),{direction:'top',offset:[0,-7]});
+    m.on('click',function(){ try{ highlightRow(c); }catch(e){ showErr(e); } });
+    m.addTo(LY.pts);
+  });
+  var tg=cs?topGeos(cs):[];
+  if(tg.length){
+    var dir=tg[0][0].split('||')[0],sample=null;
+    cs.calls.forEach(function(c){ if(!sample&&c.geoT&&c.geoT.dir===dir&&c.geoT.lat!=null) sample=c; });
+    if(sample){
+      var fm=L.circleMarker([sample.geoT.lat,sample.geoT.lng],{radius:10,color:'#ff4757',weight:2.5,fillColor:cc,fillOpacity:.28});
+      fm.bindPopup('<div class="pnum">Punto fijo principal</div><div class="psub">Ubicación más repetida — el objetivo se movió por todos los puntos de colores</div><table class="ptable">'+
+        (sample.geoT.dir?'<tr><td>Ubicación</td><td>'+esc(sample.geoT.dir)+'</td></tr>':'')+
+        '<tr><td>Cantón</td><td>'+esc(sample.geoT.canton||'—')+'</td></tr>'+
+        '<tr><td>Registros</td><td>'+tg[0][1]+' llamadas</td></tr></table>',{maxWidth:300});
+      fm.addTo(LY.pts);
+    }
+  }
+  if(document.getElementById('chkHeat').checked&&pts2.length)
+    LY.heat=L.heatLayer(pts2.map(function(c){ return [c.geoT.lat,c.geoT.lng,1]; }),{radius:24,blur:20,maxZoom:13,minOpacity:.35,
+      gradient:{.2:'#1d4ed8',.4:'#22d3ee',.6:'#ffb020',.85:'#ff4757',1:'#ffe066'}}).addTo(map);
+  if(pts2.length) map.fitBounds(L.latLngBounds(pts2.map(function(c){ return [c.geoT.lat,c.geoT.lng]; })).pad(.15));
+}
+function highlightRow(c){
+  document.querySelectorAll('.callrow').forEach(function(r){
+    r.classList.remove('sel');
+    var i=+r.dataset.i;
+    if(window.__listCalls&&window.__listCalls[i]===c){ r.classList.add('sel'); r.scrollIntoView({block:'nearest'}); }
+  });
+}
+function renderCallList(calls,focusMode){
+  window.__listCalls=calls;
+  var w=$('#callList');
+  w.innerHTML=calls.map(function(c,i){
+    var numTag=focusMode? '<span style="color:var(--pink);font-weight:700">'+(i+1)+'.</span> ' : '';
+    var cc=c._cColor? '<span style="color:'+c._cColor+'">●</span> ' : '';
+    return '<div class="callrow" data-i="'+i+'"><div class="l1"><span>'+numTag+cc+fmtFC(c.fecha)+' '+(c.hora||'—')+'</span>'+
+    '<span class="badge '+(c.dir==='ENTRANTE'?'b-in':'b-out')+'">'+(c.dir==='ENTRANTE'?'ENT':'SAL')+'</span></div>'+
+    '<div class="l2 mono">'+esc(c.contact||'SERVICIO / BUZÓN')+' · '+c.dur+'s · '+esc(c.cantonT||(c.geoT?c.geoT.canton:'—'))+'</div></div>';
+  }).join('');
+  w.querySelectorAll('.callrow').forEach(function(r){
+    r.addEventListener('click',function(){
+      try{
+        var i=+r.dataset.i;
+        if(state.mapFocus){
+          var m=focusMarkers[i];
+          if(m){ map.panTo(m.getLatLng()); m.openPopup(); }
+          document.querySelectorAll('.callrow').forEach(function(x){ x.classList.remove('sel'); });
+          r.classList.add('sel');
+        } else selectCall(calls[i],false,r);
+      }catch(e){ showErr(e); }
+    });
+  });
+}
+function selectCall(c,fromMap,rowEl){
+  if(!window.L||!LY||state.mapFocus) return;
+  LY.sel.clearLayers();
+  function pop(g,rol){
+    return '<div class="pnum">'+(rol==='O'?'ORIGEN (llamante)':'DESTINO (receptor)')+'</div>'+
+    (g.dir?'<div class="psub">'+esc(g.dir)+'</div>':'')+
+    '<table class="ptable"><tr><td>Cantón</td><td>'+esc(g.canton||'—')+(g.prov?' · '+esc(g.prov):'')+'</td></tr>'+
+    (g.celda?'<tr><td>Celda</td><td>'+esc(g.celda)+'</td></tr>':'')+'</table>';
+  }
+  var b=null;
+  if(c.geoO&&c.geoO.lat!=null){
+    L.circleMarker([c.geoO.lat,c.geoO.lng],{radius:9,color:'#34d399',weight:2.5,fillColor:'#34d399',fillOpacity:.3}).bindPopup(pop(c.geoO,'O')).addTo(LY.sel);
+    b=[c.geoO.lat,c.geoO.lng];
+  }
+  if(c.geoD&&c.geoD.lat!=null){
+    L.circleMarker([c.geoD.lat,c.geoD.lng],{radius:9,color:'#22d3ee',weight:2.5,fillColor:'#22d3ee',fillOpacity:.3}).bindPopup(pop(c.geoD,'D')).addTo(LY.sel);
+    if(b) L.polyline([b,[c.geoD.lat,c.geoD.lng]],{color:'#22d3ee',weight:2,dashArray:'6 6',opacity:.9})
+      .bindPopup('<b>'+(c.dir==='SALIENTE'?'Llamada saliente':'Llamada entrante')+'</b><br>'+fmtFecha(c.fecha)+' '+(c.hora||'')+' · '+fmtDur(c.dur)+'<br><span class="pnum obj">'+esc(c.target)+'</span> ↔ <span class="pnum">'+esc(c.contact)+'</span>').addTo(LY.sel);
+    b=[c.geoD.lat,c.geoD.lng];
+  }
+  if(!b&&!fromMap) toast('Esta llamada no tiene coordenadas (interconexión).','err');
+  if(b){
+    if(c.geoO&&c.geoD&&c.geoO.lat!=null&&c.geoD.lat!=null)
+      map.fitBounds(L.latLngBounds([[c.geoO.lat,c.geoO.lng],[c.geoD.lat,c.geoD.lng]]).pad(.3),{maxZoom:15});
+    else map.fitBounds(L.latLngBounds([b]).pad(.4),{maxZoom:15});
+  }
+  document.querySelectorAll('.callrow').forEach(function(r){ r.classList.remove('sel'); });
+  if(rowEl) rowEl.classList.add('sel');
+}
+function focusContactOnMap(num){
+  var cs=activeCase(); if(!cs) return;
+  switchTab('mapa');
+  state.mapFocus=num;
+  renderMap();
+  var n=filteredCalls().filter(function(c){ return c.contact===num; }).length;
+  toast('📍 Modo foco: mostrando <b>solo</b> las ubicaciones del objetivo con <b class="mono">'+esc(num)+'</b> ('+n+' llamadas, numeradas en orden cronológico).','ok');
+}
+function clearMapSel(){
+  state.mapFocus=null;
+  if(window.L&&LY) LY.sel.clearLayers();
+  document.querySelectorAll('.callrow').forEach(function(r){ r.classList.remove('sel'); });
+  if(state.tab==='mapa') renderMap();
+}
+function renderGraph(){
+  var el=document.getElementById('cy');
+  if(!window.cytoscape){ el.innerHTML='<div style="padding:30px;color:#5c6b80">El grafo necesita conexión (Cytoscape).</div>'; return; }
+  if(window.__cy){ window.__cy.destroy(); window.__cy=null; }
+  if(!state.cases.length){ el.innerHTML='<div style="padding:30px;color:#5c6b80">Sin datos.</div>'; return; }
+  var onlyShared=document.getElementById('chkShared').checked&&state.cases.length>1;
+  var sh=sharedNumbers();
+  var nodes=new Map(),edges=[];
+  state.cases.forEach(function(cs){
+    nodes.set('T:'+cs.id,{id:'T:'+cs.id,label:cs.target,color:cs.color,cls:'target',size:46});
+    cs.contacts.forEach(function(ct,num){
+      if(onlyShared&&!sh[num]) return;
+      var nid='C:'+num,size=Math.min(60,13+Math.sqrt(ct.calls)*3.4);
+      var ex=nodes.get(nid);
+      if(ex){ ex.cls='shared'; ex.color=SHARED_COLOR; ex.size=Math.max(ex.size,size); }
+      else nodes.set(nid,{id:nid,label:num,color:(sh[num]?SHARED_COLOR:darken(cs.color,.42)),cls:(sh[num]?'shared':'contact'),size:size});
+      edges.push({source:'T:'+cs.id,target:nid,w:Math.min(10,1+Math.sqrt(Math.max(1,ct.min))/1.8),color:cs.color,shared:!!sh[num]});
+    });
+  });
+  el.innerHTML='';
+  window.__cy=cytoscape({container:el,wheelSensitivity:.2,
+    elements:[
+      ...Array.from(nodes.values()).map(function(n){ return {data:{id:n.id,label:n.label,color:n.color,size:n.size},classes:n.cls}; }),
+      ...edges.map(function(e){ return {data:{...e},classes:e.shared?'shared':''}; })
+    ],
+    style:[
+      {selector:'node',style:{'background-color':'data(color)','label':'data(label)','color':'#cfd8e3','font-size':9,'font-family':'monospace','text-valign':'bottom','text-margin-y':6,'width':'data(size)','height':'data(size)','border-width':1,'border-color':'#0b0e13'}},
+      {selector:'node.target',style:{'border-width':2.5,'border-color':'#ffffff','font-size':12}},
+      {selector:'node.shared',style:{'border-width':2.5,'border-color':'#ffffff'}},
+      {selector:'edge',style:{'width':'data(w)','line-color':'data(color)','curve-style':'haystack','haystack-radius':.4,'opacity':.5}},
+      {selector:'edge.shared',style:{'line-color':SHARED_COLOR,'line-style':'dashed','opacity':.8}}
+    ],
+    layout:{name:'cose',animate:true,randomize:true,padding:40,idealEdgeLength:function(){return 95;},nodeRepulsion:function(){return 7000;},numIter:12000,maxSimulationTime:3500}
+  });
+  window.__cy.on('tap','node',function(evt){
+    var id=evt.target.id();
+    if(id.indexOf('C:')===0) openContact(id.slice(2));
+  });
+}
+function renderContactsTab(){
+  var cs=activeCase(),w=$('#ctTableWrap');
+  if(!cs){ w.innerHTML=''; return; }
+  var q=norm(document.getElementById('ctSearch').value);
+  var sh=sharedNumbers();
+  var list=Array.from(cs.contacts.values()).filter(function(ct){ return !q||norm(ct.num).indexOf(q)>=0; }).sort(function(a,b){ return b.calls-a.calls; });
+  w.innerHTML='<table class="ct"><thead><tr><th>Número</th><th>Llamadas</th><th>Min</th><th>E/S</th><th>Primera</th><th>Última</th><th>Cantón principal</th><th>Ubicaciones</th><th>IMEIs</th><th></th></tr></thead><tbody>'+
+    list.map(function(ct){
+      var cant=null,bn=0; ct.cantons.forEach(function(vv,k){ if(vv>bn){ bn=vv; cant=k; } });
+      var shMark=sh[ct.num]?' <span style="color:var(--amber);font-size:9.5px">● compartido</span>':'';
+      return '<tr class="r" data-num="'+esc(ct.num)+'"><td class="mono">'+esc(ct.num)+shMark+'</td><td>'+ct.calls+'</td><td class="mono">'+fmtMin(ct.min)+'</td>'+
+      '<td><span class="badge b-in">'+ct.inC+'</span> <span class="badge b-out">'+ct.outC+'</span></td>'+
+      '<td class="mono">'+fmtFC(ct.first)+'</td><td class="mono">'+fmtFC(ct.last)+'</td>'+
+      '<td>'+(cant?esc(cant):'—')+'</td><td>'+ct.geos.size+'</td><td>'+ct.imeis.size+'</td>'+
+      '<td><button class="rk-map2" data-num="'+esc(ct.num)+'" style="padding:2px 8px;font-size:10px">MAPA</button></td></tr>';
+    }).join('')+'</tbody></table>';
+  w.querySelectorAll('tr.r').forEach(function(tr){
+    tr.addEventListener('click',function(e){
+      try{ if(e.target.closest('.rk-map2')) return; openContact(tr.dataset.num); }catch(err){ showErr(err); }
+    });
+  });
+  w.querySelectorAll('.rk-map2').forEach(function(b){
+    b.addEventListener('click',function(e){
+      try{ e.stopPropagation(); focusContactOnMap(b.dataset.num); }catch(err){ showErr(err); }
+    });
+  });
+}
+function openContact(num){
+  var cs=activeCase(); if(!cs) return;
+  var ct=cs.contacts.get(num); if(!ct) return;
+  if(window.L&&map) map.closePopup();
+  var sh=sharedNumbers();
+  function tags(m){ return Array.from(m.entries()).map(function(e){ return '<span class="imei-tag">'+esc(e[0])+'<small>×'+e[1]+'</small></span>'; }).join('')||'<span style="color:var(--tx3)">—</span>'; }
+  var geos=Array.from(ct.geos.entries()).sort(function(a,b){ return b[1]-a[1]; }).slice(0,8).map(function(e){
+    var p=e[0].split('|'); return '<span class="imei-tag">'+esc(p[1]==='—'?p[0]:p[1]||p[0])+'<small>'+esc(p[0])+' ×'+e[1]+'</small></span>';
+  }).join('')||'<span style="color:var(--tx3)">—</span>';
+  var maxH=Math.max(1,Math.max.apply(null,ct.hours));
+  var bars=ct.hours.map(function(v,h){ return '<div class="hb'+(h<6?' night':'')+'" style="height:'+Math.round(v/maxH*100)+'%" title="'+pad(h)+':00 — '+v+'"></div>'; }).join('');
+  var lbls=Array.from({length:24},function(_,h){ return '<span>'+(h%3===0?h:'')+'</span>'; }).join('');
+  var rows=ct.list.slice(0,300).map(function(c){
+    return '<tr><td>'+fmtFecha(c.fecha)+'</td><td>'+(c.hora||'—')+'</td><td>'+(c.dir==='ENTRANTE'?'ENTR':'SAL')+'</td><td>'+c.dur+'s</td><td>'+esc(c.cantonT||(c.geoT?c.geoT.canton:'—'))+'</td><td>'+esc((c.geoT&&c.geoT.dir)||'—')+'</td></tr>';
+  }).join('');
+  var isObj=(cs.target===num);
+  var shMark=sh[num]?'<span style="font-size:10px;color:'+SHARED_COLOR+';border:1px solid '+SHARED_COLOR+';border-radius:10px;padding:1px 8px;vertical-align:3px">COMPARTIDO</span>':'';
+  document.getElementById('ctModalBody').innerHTML=
+    '<div class="mhead"><span class="num'+(isObj?' obj':'')+'">'+esc(num)+(isObj?' <span class="badge-obj">OBJETIVO</span>':'')+' '+shMark+'</span><span class="sp"></span><button onclick="document.getElementById(\'ctModal\').classList.remove(\'on\')">Cerrar ✕</button></div>'+
+    '<div class="mgrid"><div class="mkpi"><b>'+ct.calls+'</b><span>Llamadas</span></div>'+
+    '<div class="mkpi"><b>'+fmtMin(ct.min)+'</b><span>Minutos</span></div>'+
+    '<div class="mkpi"><b><span style="color:var(--green)">'+ct.inC+'</span> / <span style="color:var(--cyan)">'+ct.outC+'</span></b><span>Entr / Sal</span></div>'+
+    '<div class="mkpi"><b>'+fmtFC(ct.first)+'</b><span>Primera</span></div>'+
+    '<div class="mkpi"><b>'+fmtFC(ct.last)+'</b><span>Última</span></div></div>'+
+    '<div class="msec"><h4>IMEIs</h4>'+tags(ct.imeis)+'</div>'+
+    '<div class="msec"><h4>IMSIs</h4>'+tags(ct.imsis)+'</div>'+
+    '<div class="msec"><h4>Ubicaciones frecuentes</h4>'+geos+'</div>'+
+    '<div class="msec"><h4>Horario de actividad</h4><div class="hoursbars">'+bars+'</div><div class="hours-lbl">'+lbls+'</div></div>'+
+    '<div class="msec"><h4>Detalle ('+Math.min(300,ct.list.length)+' de '+ct.list.length+')</h4>'+
+    '<div class="mscroll"><table class="mcalls"><thead><tr><th>Fecha</th><th>Hora</th><th>Dir</th><th>Dur</th><th>Cantón</th><th>Ubicación</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'+
+    '<div class="mfoot"><button class="primary" id="mMap">📍 Ver ubicaciones en el mapa</button><button id="mCsv">Exportar CSV</button></div>';
+  document.getElementById('ctModal').classList.add('on');
+  document.getElementById('mMap').onclick=function(){ document.getElementById('ctModal').classList.remove('on'); focusContactOnMap(num); };
+  document.getElementById('mCsv').onclick=function(){ downloadCSV(ct.list,'contacto_'+num+'.csv'); };
+}
+function csvCell(v){ v=String(v==null?'':v); return '"'+v.replace(/"/g,'""')+'"'; }
+function downloadCSV(calls,fname){
+  var head=['archivo','fecha','hora','direccion','objetivo','contacto','duracion_seg','tel_origen','tel_destino','celda_origen','canton_origen','direccion_origen','lat_origen','lon_origen','celda_destino','canton_destino','direccion_destino','lat_destino','lon_destino','imei_objetivo','imsi_objetivo','imei_contacto','tipo_cdr'];
+  var lines=[head.join(',')];
+  calls.forEach(function(c){
+    function g(x,k){ return x?(x[k]||''):''; }
+    lines.push([c.file,c.fecha,c.hora,c.dir,c.target,c.contact,c.dur,c.origenN,c.destinoN,
+      g(c.geoO,'celda'),g(c.geoO,'canton'),g(c.geoO,'dir'),g(c.geoO,'lat'),g(c.geoO,'lng'),
+      g(c.geoD,'celda'),g(c.geoD,'canton'),g(c.geoD,'dir'),g(c.geoD,'lat'),g(c.geoD,'lng'),
+      c.imeiT||'',c.imsiT||'',c.imeiC||'',c.tcd||''].map(csvCell).join(','));
+  });
+  var blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fname; a.click();
+}
+function renderLogTab(){
+  var w=$('#logWrap'); if(!w) return;
+  if(!state.diag.length){
+    w.innerHTML='<div class="logcard"><h4>Sin archivos procesados</h4><div class="okli">Carga un reporte. Cada intento queda registrado aquí.</div></div>';
+    return;
+  }
+  w.innerHTML=state.diag.map(function(info,idx){
+    var ok=info.callsRaw>0&&info.records>0;
+    return '<div class="logcard"><h4>'+esc(info.name)+' <span class="fmt">'+esc(info.style)+'</span>'+
+    (ok?' <span class="badge b-in">'+(info.callsRaw-info.duplicates)+' únicas</span>':' <span class="badge" style="background:rgba(255,71,87,.15);color:var(--red)">sin llamadas</span>')+'</h4>'+
+    '<div class="loggrid">'+
+    '<div><b>'+esc(info.engine)+'</b>motor</div>'+
+    '<div><b>'+info.dataRows+'</b>líneas</div>'+
+    '<div><b>'+info.records+'</b>registros</div>'+
+    '<div><b>'+info.duplicates+'</b>fusionados</div>'+
+    '<div><b class="obj">'+esc(info.tokenTarget||'—')+'</b>objetivo</div>'+
+    '</div>'+
+    (info.recDump&&info.recDump.length?'<div class="logsec">Registros (muestra)</div>'+info.recDump.map(function(s){ return '<div class="logmeta">'+esc(s)+'</div>'; }).join(''):'')+
+    (info.dump&&info.dump.length?'<details><summary>Contenido crudo</summary>'+info.dump.map(function(s){ return '<div class="logmeta">'+esc(s)+'</div>'; }).join('')+'</details>':'')+
+    (info.warns.length?info.warns.map(function(x){ return '<div class="warnli">⚠ '+esc(x)+'</div>'; }).join(''):(ok?'<div class="okli">✓ Parseo correcto.</div>':''))+
+    '<div style="margin-top:8px"><button class="diagcopy" data-i="'+idx+'" style="font-size:11px;padding:4px 10px">Copiar diagnóstico completo</button></div>'+
+    '</div>';
+  }).join('');
+}
+function buildDiagText(info){
+  return ['DIAGNÓSTICO CDR EXPLORER','ARCHIVO: '+info.name,'MOTOR: '+info.engine+' · ESTILO: '+info.style,
+    'LÍNEAS: '+info.dataRows+' · REGISTROS: '+info.records+' · FUSIONADOS: '+info.duplicates,
+    'OBJETIVO: '+(info.tokenTarget||'—'),'REGISTROS (muestra):',(info.recDump||[]).join('\n'),
+    'CONTENIDO CRUDO:',(info.dump||[]).join('\n')].join('\n');
+}
+function makeDemo(){
+  var seed=20260421;
+  function rnd(){ seed|=0; seed=seed+0x6D2B79F5|0; var t=Math.imul(seed^seed>>>15,1|seed); seed=seed+Math.imul(seed^seed>>>7,61|seed)^seed; return ((seed^seed>>>14)>>>0)/4294967296; }
+  function R(a,b){ return a+Math.floor(rnd()*(b-a+1)); }
+  var T='0969943158';
+  var TOP=[
+    {n:'593992310914',m:'0992310914',c:'51260963',la:'-1.529997222221994',lo:'-79.529997222221994',ca:'BABAHAYO',pr:'LOS RIOS',di:'Calle 27 de Mayo 428 entre 5 de Junio y García Moreno.',cnt:60,ip:.78},
+    {n:'593994560536',m:'0994560536',c:'51219979',la:'-2.175855555555601',lo:'-79.881699999999995',ca:'GUAYAQUIL',pr:'GUAYAS',di:'Cdla. La Atarazana; 3ra Etapa',cnt:30,ip:.6,max:6},
+    {n:'593939403114',m:'0939403114',c:'51264289',la:'-1.532794444443994',lo:'-79.532794444443994',ca:'BABAHAYO',pr:'LOS RIOS',di:'Calle 10 de Agosto; entre García Moreno',cnt:22,ip:.5},
+    {n:'593981630897',m:'0981630897',c:'51263243',la:'-1.540899999999994',lo:'-79.540899999999994',ca:'BABAHAYO',pr:'LOS RIOS',di:'Barrio Lindo; Parroquia Caracol',cnt:15,ip:0},
+    {n:'593986293724',m:'0986293724',c:'51283468',la:'-2.214861111111099',lo:'-79.826388888888994',ca:'DURAN',pr:'GUAYAS',di:'Fabrica de Balanceados; Duran',cnt:15,ip:0},
+    {n:'593986812520',m:'0986812520',c:'51260963',la:'-0.072194',lo:'-78.48',ca:'QUITO',pr:'PICHINCHA',di:'Av. La Prensa 5452',cnt:8,ip:.5}
+  ];
+  var HOMES=[
+    ['51264784','-1.537611111111005','-79.537611111111005','BABAHOYO','LOS RIOS','Calles General Barona y Barreiro'],
+    ['52343','-1.531083333330001','-79.531083333330001','BABAHAYO','LOS RIOS','Avenida Principal; Bypass'],
+    ['51264804','-1.806583333332999','-79.53108333333001','BABAHAYO','LOS RIOS','Avenida Principal; Bypass y Calle Rocafuerte'],
+    ['10691','-0.19308','-79.92252','GUAYAQUIL','GUAYAS','Calle Febres Cordero 5013']
+  ];
+  var lines=[];
+  function emit(day,h,mi,dur,dir,peer){
+    var imeiT=(day>=12)?'358215080289610':'351692294545490';
+    var home=HOMES[R(0,HOMES.length-1)];
+    var A,B,ga,gb;
+    if(dir==='SALIENTE'){ A='593'+T.slice(1); B=peer.n; ga=home; gb=[peer.c,peer.la,peer.lo,peer.ca,peer.pr,peer.di]; }
+    else { A=peer.n; B='593'+T.slice(1); ga=[peer.c,peer.la,peer.lo,peer.ca,peer.pr,peer.di]; gb=home; }
+    var hf=(h*60+mi+dur),h2=Math.floor(hf/60)%24,m2=hf%60;
+    lines.push([A,B,peer.m,imeiT,imeiT,'740010188666554','740010188666554',
+      ga[0],ga[1],ga[2],ga[3],ga[4],ga[5],
+      gb[0],gb[1],gb[2],gb[3],gb[4],gb[5],
+      '2026-'+((21+day)>31?'04':'03')+'-'+pad((21+day)>31?(21+day-31):(21+day)),
+      pad(h)+':'+pad(mi)+':'+pad(R(0,59)),String(dur),
+      pad(h2)+':'+pad(m2)+':'+pad(R(0,59)),String(R(1,2)),dir].join('\t'));
+  }
+  TOP.forEach(function(peer){
+    var made=0,guard=0;
+    while(made<peer.cnt&&guard++<500){
+      var day=(peer.max!=null)?R(0,peer.max):R(0,30);
+      var dir=rnd()<peer.ip?'ENTRANTE':'SALIENTE';
+      var h=(peer.n==='593939403114'&&rnd()<.12)?R(0,5):R(8,22);
+      var dur=(peer.n==='593992310914')?R(15,220):R(8,180);
+      emit(day,h,R(0,59),dur,dir,peer);
+      made++;
+    }
+  });
+  var used={}; TOP.forEach(function(p){ used[p.n]=1; });
+  var total=lines.length,nc=TOP.length;
+  while(total<170||nc<45){
+    var num='09'+R(30,99)+String(R(1000000,9999999));
+    if(used[num]) continue;
+    used[num]=1; nc++;
+    var k=R(1,3);
+    for(var i=0;i<k;i++){
+      var peer={n:'593'+num.slice(1),m:num,c:'51260963',la:'-1.529997222221994',lo:'-79.529997222221994',ca:'BABAHAYO',pr:'LOS RIOS',di:'Calle 27 de Mayo 428'};
+      emit(R(0,30),R(8,22),R(0,59),R(6,120),rnd()<.55?'ENTRANTE':'SALIENTE',peer);
+      total++;
+    }
+  }
+  var parsed=analyzeLines(linesFromText(lines.join('\n')),'DEMO — Reporte Claro 0969943158','generador interno','CLARO');
+  ingest(parsed,'DEMO — Reporte Claro 0969943158');
+}
+document.querySelectorAll('.ltab').forEach(function(b){
+  b.addEventListener('click',function(){ try{ ltab(b.dataset.ltab); }catch(e){ showErr(e); } });
+});
+on('btnGoClaro','click',function(){ doPaste('pasteClaro','Reporte CLARO (pegado)','CLARO'); });
+on('btnGoCnt','click',function(){ doPaste('pasteCnt','Reporte CNT (pegado)','CNT'); });
+on('btnGoTigo','click',function(){ doPaste('pasteTigo','Reporte MOVISTAR/TIGO (pegado)','TIGO'); });
+on('btnGoOtro','click',function(){ doPaste('pasteOtro','Reporte (pegado)','OTRA'); });
+on('btnClrClaro','click',function(){ $('#pasteClaro').value=''; });
+on('btnClrCnt','click',function(){ $('#pasteCnt').value=''; });
+on('btnClrTigo','click',function(){ $('#pasteTigo').value=''; });
+on('btnClrOtro','click',function(){ $('#pasteOtro').value=''; });
+function wireDrop(dropId,fileId,style){
+  var el=document.getElementById(dropId);
+  if(!el){ showErr(new Error('Falta #'+dropId)); return; }
+  var inp=document.getElementById(fileId);
+  inp.addEventListener('click',function(e){ e.stopPropagation(); });   /* evita el bucle input → div → input */
+  el.addEventListener('click',function(){ inp.click(); });
+  ['dragover','dragenter'].forEach(function(ev){
+    el.addEventListener(ev,function(e){ e.preventDefault(); el.style.borderColor='var(--amber)'; });
+  });
+  ['dragleave','drop'].forEach(function(ev){
+    el.addEventListener(ev,function(e){ e.preventDefault(); el.style.borderColor=''; if(ev==='drop'&&e.dataTransfer) doFiles(e.dataTransfer.files,style); });
+  });
+  document.getElementById(fileId).addEventListener('change',function(e){ doFiles(e.target.files,style); e.target.value=''; });
+}
+wireDrop('dropClaro','fileClaro','CLARO');
+wireDrop('dropCnt','fileCnt','CNT');
+wireDrop('dropTigo','fileTigo','TIGO');
+on('btnDemo','click',function(){ try{ makeDemo(); }catch(e){ showErr(e); } });
+on('btnAdd','click',function(){ $('#loader').style.display='flex'; });
+/* Eliminar todo: borra los casos cargados y vuelve a la pantalla inicial para cargar otra base */
+function resetAll(){
+  state.cases=[]; state.activeId=null; state.mapFocus=null; state.diag=[]; state.tab='dash';
+  F.from='';F.to='';F.dir='ALL';F.contact='';F.canton='';F.loc='';
+  if(timelineChart){ try{ timelineChart.destroy(); }catch(e){} timelineChart=null; }
+  if(window.__cy){ try{ window.__cy.destroy(); }catch(e){} window.__cy=null; }
+  if(window.L&&map&&LY){ LY.route.clearLayers(); LY.pts.clearLayers(); LY.sel.clearLayers(); if(LY.heat){ map.removeLayer(LY.heat); LY.heat=null; } }
+  ['pasteClaro','pasteCnt','pasteTigo','pasteOtro','diagText'].forEach(function(id){ var e=document.getElementById(id); if(e) e.value=''; });
+  document.querySelectorAll('input[type=file]').forEach(function(i){ i.value=''; });
+  ['dashGrid','callList','cityChips','legendBox','ctTableWrap','caseChips','caseInfo','ctModalBody','logWrap','cy'].forEach(function(id){ var e=document.getElementById(id); if(e) e.innerHTML=''; });
+  var eb=document.getElementById('errBox'); eb.style.display='none'; eb.innerHTML='';
+  $('#focusBar').classList.remove('on');
+  $('#ctModal').classList.remove('on'); $('#diagModal').classList.remove('on');
+  $('#fFrom').value=''; $('#fTo').value=''; $('#fDir').value='ALL'; $('#filterCount').textContent='';
+  $('#fContact').innerHTML='<option value="">Todos</option>'; $('#fCanton').innerHTML='<option value="">Todos</option>';
+  $('#callSearch').value=''; $('#ctSearch').value='';
+  $('#appHead').style.display='none'; $('#filterBar').style.display='none'; $('#tabs').style.display='none';
+  document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on',b.dataset.tab==='dash'); });
+  document.querySelectorAll('.panel').forEach(function(p2){ p2.classList.toggle('on',p2.id==='p-dash'); });
+  ltab('claro');
+  $('#loader').style.display='flex';
+  renderLogTab();
+  toast('Se eliminó todo. Ya puedes cargar otra base de datos.','ok');
+}
+on('btnReset','click',function(){
+  if(!state.cases.length||confirm('¿Eliminar todos los casos cargados y volver al inicio?')) resetAll();
+});
+on('btnExport','click',function(){
+  var cs=activeCase(); if(!cs){ toast('Sin caso activo','err'); return; }
+  downloadCSV(filteredCalls(),'CDR_'+cs.target+'.csv');
+  toast('CSV exportado ('+filteredCalls().length+' llamadas)','ok');
+});
+document.querySelectorAll('#tabs button').forEach(function(b){
+  b.addEventListener('click',function(){ try{ switchTab(b.dataset.tab); }catch(e){ showErr(e); } });
+});
+['fFrom','fTo','fDir','fContact','fCanton'].forEach(function(id){
+  on(id,'change',function(){
+    F.from=$('#fFrom').value; F.to=$('#fTo').value; F.dir=$('#fDir').value; F.contact=$('#fContact').value; F.canton=$('#fCanton').value;
+    renderActive(); renderContactsTab();
+    var cs=activeCase(); if(cs) $('#filterCount').textContent=filteredCalls().length+' filtradas';
+  });
+});
+on('btnResetF','click',function(){ resetFilters(); });
+on('selBase','change',function(){ setBasemap(); });
+on('btnFocusClear','click',function(){ state.mapFocus=null; renderMap(); });
+on('dClose','click',function(){ $('#diagModal').classList.remove('on'); });
+on('dSelect','click',function(){ $('#diagText').focus(); $('#diagText').select(); });
+on('dCopy','click',async function(){
+  var t=$('#diagText'); t.focus(); t.select();
+  try{ await navigator.clipboard.writeText(t.value); toast('Diagnóstico copiado.','ok'); }
+  catch(e){ try{ document.execCommand('copy'); toast('Diagnóstico copiado.','ok'); }catch(e2){ toast('Copia manual: Cmd+C','err'); } }
+});
+on('diagModal','click',function(e){ if(e.target.id==='diagModal') $('#diagModal').classList.remove('on'); });
+on('logWrap','click',function(e){
+  var b=e.target.closest('.diagcopy'); if(!b) return;
+  var info=state.diag[+b.dataset.i]; if(!info) return;
+  $('#diagText').value=buildDiagText(info);
+  $('#diagModal').classList.add('on');
+});
+on('callSearch','input',function(){
+  var q=norm($('#callSearch').value);
+  document.querySelectorAll('.callrow').forEach(function(r){ r.style.display=(!q||norm(r.textContent).includes(q))?'':'none'; });
+});
+on('btnClearSel','click',function(){ state.mapFocus=null; if(state.tab==='mapa') renderMap(); });
+on('selColor','change',function(){ colorMode=$('#selColor').value; F.loc=''; if(state.tab==='mapa') renderMap(); });
+on('chkRoute','change',function(){ if(state.tab==='mapa') renderMap(); });
+on('chkPeer','change',function(){ if(state.tab==='mapa') renderMap(); });
+on('chkHeat','change',function(){ if(state.tab==='mapa') renderMap(); });
+on('chkShared','change',function(){ if(state.tab==='grafo') renderGraph(); });
+on('btnRelayout','click',function(){ if(window.__cy) window.__cy.layout({name:'cose',animate:true,randomize:true,padding:40}).run(); });
+on('btnFit','click',function(){ if(window.__cy) window.__cy.fit(undefined,40); });
+on('ctSearch','input',function(){ renderContactsTab(); });
+on('ctModal','click',function(e){ if(e.target.id==='ctModal') $('#ctModal').classList.remove('on'); });
+try{ runSelfTest(); }catch(e){ showErr(e); }
+renderLogTab();
+</script>
+</body>
+</html>
