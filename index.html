@@ -147,8 +147,11 @@ table.moves td{padding:5px 8px;border-bottom:1px solid #1a2029}.arrow{color:var(
 .ptnum-i{width:22px;height:22px;border-radius:50%;background:var(--pink);color:#1a0a12;font:700 11px var(--mono);display:flex;align-items:center;justify-content:center;border:2px solid #0b0e13;box-shadow:0 0 8px rgba(244,114,182,.7)}
 .ptpeer-i{width:14px;height:14px;border-radius:50%;background:var(--cyan);border:2px solid #0b0e13}
 #p-grafo{display:none;position:relative}#p-grafo.on{display:block}
-#cy{position:absolute;inset:0 0 34px 0;background:radial-gradient(900px 500px at 50% 0%,#121826,#0b0e13)}
-.cy-bar{position:absolute;bottom:0;left:0;right:0;height:34px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-top:1px solid var(--line);font-size:11px;color:var(--tx2);flex-wrap:wrap}
+#cy{position:absolute;inset:0 0 48px 0;background:#ffffff;cursor:grab}
+#cy:active{cursor:grabbing}
+.cy-bar{position:absolute;bottom:0;left:0;right:0;min-height:48px;display:flex;align-items:center;gap:10px;padding:6px 12px;background:var(--panel);border-top:1px solid var(--line);font-size:11px;color:var(--tx2);flex-wrap:wrap;z-index:5}
+.cy-bar button{white-space:nowrap}
+@media(max-width:820px){#cy{inset:0 0 76px 0}.cy-bar{min-height:76px;gap:6px;padding:6px;font-size:10px}.cy-bar .spacer{display:none}}
 .cy-bar .sw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 #p-contactos{overflow:auto;padding:16px}
 .ct-search{max-width:1500px;margin:0 auto 12px}.ct-search input{max-width:380px;width:100%}
@@ -289,6 +292,8 @@ table.mcalls td{padding:4px 7px;border-bottom:1px solid #1a2029;font-family:var(
         <div id="legendBox" class="legendbox"></div>
         <input id="callSearch" placeholder="Buscar contacto…"/>
         <button id="btnClearSel" style="font-size:11px;padding:4px 8px">Limpiar selección / salir de foco</button>
+        <button id="btnKml" class="primary" style="font-size:11px;padding:6px 10px">⬇ Descargar recorrido KML</button>
+        <div class="note" style="margin:0">KML: puntos con fecha y coordenadas; las líneas unen registros, no prueban el trayecto real. Pernocta: estimación nocturna.</div>
       </div>
       <div id="callList"></div>
     </div>
@@ -308,6 +313,8 @@ table.mcalls td{padding:4px 7px;border-bottom:1px solid #1a2029;font-family:var(
       <label class="tgl"><input type="checkbox" id="chkShared"/> Solo vínculos compartidos</label>
       <button id="btnRelayout" style="font-size:11px;padding:4px 10px">Reorganizar</button>
       <button id="btnFit" style="font-size:11px;padding:4px 10px">Ajustar</button>
+      <button id="btnPng" class="primary" style="font-size:11px;padding:4px 10px">⬇ PNG</button>
+      <span style="font-size:10px;color:var(--tx3)">Arrastra nodos para moverlos · rueda para acercar</span>
     </div>
   </section>
   <section class="panel" id="p-contactos">
@@ -1327,6 +1334,44 @@ function callPass(c){
   if(F.to&&c.fecha&&c.fecha>F.to) return false;
   return true;
 }
+function callCoords(c){ return c&&c.geoT&&c.geoT.lat!=null&&c.geoT.lng!=null&&Number.isFinite(+c.geoT.lat)&&Number.isFinite(+c.geoT.lng)&&Math.abs(+c.geoT.lat)<=90&&Math.abs(+c.geoT.lng)<=180?[+c.geoT.lat,+c.geoT.lng]:null; }
+function timedCalls(calls){ return calls.filter(function(c){return callCoords(c)&&c.ts!=null&&Number.isFinite(+c.ts);}).slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);}); }
+function isNightCall(c){ var h=String(c.hora||'').match(/^(\d{1,2}):([0-5]\d)/); if(h){var n=+h[1];return n>=22||n<6;} if(c.ts){var d=new Date(c.ts);var hr=d.getUTCHours();return hr>=22||hr<6;} return false; }
+function addJourneyMarkers(calls,target){
+  var pts=timedCalls(calls); if(!pts.length) return;
+  function pin(c,label,color,shape,description){
+    var g=callCoords(c);if(!g)return;
+    var html='<div style="width:30px;height:30px;border-radius:'+(shape==='home'?'50%':'9px')+';background:'+color+';border:3px solid #fff;box-shadow:0 2px 10px #000b;color:#10151d;font:bold 12px system-ui;display:flex;align-items:center;justify-content:center">'+(shape==='home'?'⌂':shape==='first'?'I':'F')+'</div>';
+    var icon=L.divIcon({className:'',html:html,iconSize:[30,30],iconAnchor:shape==='first'?[34,15]:[-4,15]});
+    var m=L.marker(g,{icon:icon,zIndexOffset:1100});
+    m.bindPopup('<div class="pnum">'+label+(target?' · '+esc(target):'')+'</div><div class="psub">'+description+'</div><table class="ptable"><tr><td>Fecha/hora</td><td>'+fmtFecha(c.fecha)+' '+esc(c.hora||'—')+'</td></tr><tr><td>Ubicación</td><td>'+esc(c.geoT.canton||c.cantonT||'—')+'</td></tr></table>',{maxWidth:330});
+    m.bindTooltip(label+(target?' · '+esc(target):''),{direction:'top',offset:[0,-14]});m.addTo(LY.sel);
+  }
+  pin(pts[0],'PRIMER REPORTE','#34d399','first','Primer registro cronológico con coordenadas.');
+  if(pts.length>1) pin(pts[pts.length-1],'ÚLTIMO REPORTE','#fb7185','last','Último registro cronológico con coordenadas.');
+  var nights=pts.filter(isNightCall); var counts=new Map();
+  nights.forEach(function(c){var g=callCoords(c),k=g.map(function(v){return (+v).toFixed(3);}).join(',');var x=counts.get(k)||{n:0,c:c};x.n++;if((c.ts||0)>(x.c.ts||0))x.c=c;counts.set(k,x);});
+  var best=null;counts.forEach(function(v){if(!best||v.n>best.n)best=v;});
+  if(best){var g=callCoords(best.c),icon=L.divIcon({className:'',html:'<div style="width:34px;height:34px;border-radius:50%;background:#fbbf24;border:3px solid #fff;box-shadow:0 0 0 5px #fbbf2444,0 2px 10px #000b;color:#17120a;font:bold 18px system-ui;display:flex;align-items:center;justify-content:center">⌂</div>',iconSize:[34,34],iconAnchor:[17,17]});var m=L.marker(g,{icon:icon,zIndexOffset:1200});m.bindPopup('<div class="pnum">POSIBLE PERNOCTA · '+esc(target||'objetivo')+'</div><div class="psub">Estimación, no ubicación confirmada. Punto nocturno más repetido entre 22:00 y 05:59, agrupado aproximadamente a 100 m.</div><table class="ptable"><tr><td>Registros nocturnos</td><td>'+best.n+'</td></tr><tr><td>Coordenadas</td><td>'+g[0].toFixed(5)+', '+g[1].toFixed(5)+'</td></tr><tr><td>Cantón</td><td>'+esc(best.c.geoT.canton||best.c.cantonT||'—')+'</td></tr></table>',{maxWidth:350});m.bindTooltip('Posible pernocta · estimación',{direction:'top',offset:[0,-16]});m.addTo(LY.sel);}
+}
+function downloadKml(){
+  var groups=[];
+  if(state.mapFocus){var cs=activeCase();var calls=filteredCalls().filter(function(c){return c.contact===state.mapFocus;});groups.push({name:(cs?cs.target:'Objetivo')+' · '+state.mapFocus,calls:calls});}
+  else if(state.cases.length>1&&F.contact===''){state.cases.forEach(function(cs){groups.push({name:cs.target,calls:cs.calls.filter(callPass)});});}
+  else {var cs=activeCase();if(cs)groups.push({name:cs.target,calls:filteredCalls()});}
+  var escXml=function(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');};
+  var features=[];
+  groups.forEach(function(gr){var pts=timedCalls(gr.calls);if(!pts.length)return;var coords=pts.map(function(c){var g=callCoords(c);return g[1]+','+g[0]+',0';}).join(' ');
+    features.push('<Folder><name>'+escXml(gr.name)+'</name><Placemark><name>Recorrido · '+escXml(gr.name)+'</name><description>Secuencia cronológica de '+pts.length+' reportes con coordenadas. Las líneas no prueban el trayecto real.</description><Style><LineStyle><color>ff20a0ff</color><width>4</width></LineStyle></Style><LineString><tessellate>1</tessellate><coordinates>'+coords+'</coordinates></LineString></Placemark>');
+    pts.forEach(function(c,i){var g=callCoords(c),lab=(i===0?'PRIMER REPORTE':i===pts.length-1?'ÚLTIMO REPORTE':'Reporte '+(i+1));features.push('<Placemark><name>'+escXml(lab+' · '+gr.name)+'</name><description>'+escXml(fmtFecha(c.fecha)+' '+(c.hora||'')+' · '+(c.geoT.canton||c.cantonT||''))+'</description><Point><coordinates>'+g[1]+','+g[0]+',0</coordinates></Point></Placemark>');});
+    var nights=pts.filter(isNightCall),cnt=new Map();nights.forEach(function(c){var g=callCoords(c),k=g.map(function(v){return (+v).toFixed(3);}).join(',');var v=cnt.get(k)||{n:0,c:c};v.n++;cnt.set(k,v);});var best=null;cnt.forEach(function(v){if(!best||v.n>best.n)best=v;});if(best){var g=callCoords(best.c);features.push('<Placemark><name>Posible pernocta (estimación) · '+escXml(gr.name)+'</name><description>Estimación por '+best.n+' reporte(s) nocturno(s) entre 22:00 y 05:59; ubicación no confirmada.</description><Style><IconStyle><color>ff24c8ff</color><scale>1.3</scale></IconStyle></Style><Point><coordinates>'+g[1]+','+g[0]+',0</coordinates></Point></Placemark>');}
+    features.push('</Folder>');
+  });
+  if(!features.length){toast('No hay reportes con coordenadas para crear el KML.','err');return;}
+  var kml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Recorrido de reportes telefónicos</name>'+features.join('')+'</Document></kml>';
+  var blob=new Blob([kml],{type:'application/vnd.google-earth.kml+xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='recorrido_reportes.kml';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1500);toast('KML descargado: incluye recorrido, primer/último reporte y posible pernocta estimada.','ok');
+}
+function downloadGraphPng(){var cy=window.__cy;if(!cy){toast('Primero carga un grafo con datos.','err');return;}try{var a=document.createElement('a');a.href=cy.png({full:true,scale:2,bg:'#ffffff',output:'base64uri'});a.download='grafo_relaciones.png';a.click();}catch(e){showErr(e);}}
 function renderMap(){
   var cs=activeCase();
   if(!window.L){ $('#map').innerHTML='<div style="padding:20px;color:#5c6b80">El mapa necesita conexión (Leaflet).</div>'; renderCallList([]); return; }
@@ -1381,6 +1426,7 @@ function renderMap(){
     }
     if(pts.length===1) map.setView([pts[0].geoT.lat,pts[0].geoT.lng],15);
     else if(pts.length>1) map.fitBounds(L.latLngBounds(pts.map(function(c){ return [c.geoT.lat,c.geoT.lng]; })).pad(.2),{maxZoom:16});
+    addJourneyMarkers(fcalls,(cs?cs.target:'')+' · '+focus);
     if(!pts.length) toast('El contacto '+esc(focus)+' no tiene ubicaciones con coordenadas en el rango filtrado.','err');
     return;
   }
@@ -1397,8 +1443,10 @@ function renderMap(){
     renderLegend();
     var allLL=[];
     state.cases.forEach(function(cs){
-      var ptsM=cs.calls.filter(function(c){ return callPass(c)&&c.geoT&&c.geoT.lat!=null; })
+      var caseCalls=cs.calls.filter(callPass);
+      var ptsM=caseCalls.filter(function(c){ return c.geoT&&c.geoT.lat!=null; })
         .sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+      addJourneyMarkers(caseCalls,cs.target);
       if(document.getElementById('chkRoute').checked&&ptsM.length>1){
         L.polyline(ptsM.map(function(c){ return [c.geoT.lat,c.geoT.lng]; }),
           {color:cs.color,weight:1.2,dashArray:'3 7',opacity:.45})
@@ -1468,6 +1516,7 @@ function renderMap(){
   if(document.getElementById('chkHeat').checked&&pts2.length)
     LY.heat=L.heatLayer(pts2.map(function(c){ return [c.geoT.lat,c.geoT.lng,1]; }),{radius:24,blur:20,maxZoom:13,minOpacity:.35,
       gradient:{.2:'#1d4ed8',.4:'#22d3ee',.6:'#ffb020',.85:'#ff4757',1:'#ffe066'}}).addTo(map);
+  addJourneyMarkers(calls,cs?cs.target:'objetivo');
   if(pts2.length) map.fitBounds(L.latLngBounds(pts2.map(function(c){ return [c.geoT.lat,c.geoT.lng]; })).pad(.15));
 }
 function highlightRow(c){
@@ -1560,23 +1609,33 @@ function renderGraph(){
       var ex=nodes.get(nid);
       if(ex){ ex.cls='shared'; ex.color=SHARED_COLOR; ex.size=Math.max(ex.size,size); }
       else nodes.set(nid,{id:nid,label:num,color:(sh[num]?SHARED_COLOR:darken(cs.color,.42)),cls:(sh[num]?'shared':'contact'),size:size});
-      edges.push({source:'T:'+cs.id,target:nid,w:Math.min(10,1+Math.sqrt(Math.max(1,ct.min))/1.8),color:cs.color,shared:!!sh[num]});
+      edges.push({source:'T:'+cs.id,target:nid,w:Math.min(10,1+Math.sqrt(Math.max(1,ct.min))/1.8),color:cs.color,shared:!!sh[num],edgeLabel:ct.calls+' llamadas'});
     });
   });
+  /* Radial y determinista: objetivos separados, contactos exclusivos alrededor y compartidos entre ellos. */
+  var positions={},tot=state.cases.length,spacing=1100,centers={};
+  state.cases.forEach(function(cs,i){centers['T:'+cs.id]={x:(i-(tot-1)/2)*spacing,y:0};positions['T:'+cs.id]=centers['T:'+cs.id];});
+  state.cases.forEach(function(cs){
+    var target='T:'+cs.id,exclusive=edges.filter(function(e){return e.source===target&&!e.shared;}),origin=centers[target];
+    exclusive.forEach(function(e,i){var ring=Math.floor(i/20),at=i%20,n=Math.min(20,exclusive.length-ring*20),r=230+ring*105,a=2*Math.PI*at/Math.max(1,n)-Math.PI/2;positions[e.target]={x:origin.x+Math.cos(a)*r,y:origin.y+Math.sin(a)*r};});
+  });
+  var shared=Array.from(nodes.values()).filter(function(n){return n.cls==='shared';});
+  shared.forEach(function(n,i){var links=edges.filter(function(e){return e.target===n.id;}),x=0,y=0;links.forEach(function(e){x+=centers[e.source].x;y+=centers[e.source].y;});positions[n.id]={x:x/links.length,y:y/links.length+(i-(shared.length-1)/2)*90};});
   el.innerHTML='';
   window.__cy=cytoscape({container:el,wheelSensitivity:.2,
     elements:[
-      ...Array.from(nodes.values()).map(function(n){ return {data:{id:n.id,label:n.label,color:n.color,size:n.size},classes:n.cls}; }),
+      ...Array.from(nodes.values()).map(function(n){ return {data:{id:n.id,label:n.label,color:n.color,size:n.size},classes:n.cls,position:positions[n.id]||{x:0,y:0}}; }),
       ...edges.map(function(e){ return {data:{...e},classes:e.shared?'shared':''}; })
     ],
     style:[
-      {selector:'node',style:{'background-color':'data(color)','label':'data(label)','color':'#cfd8e3','font-size':9,'font-family':'monospace','text-valign':'bottom','text-margin-y':6,'width':'data(size)','height':'data(size)','border-width':1,'border-color':'#0b0e13'}},
-      {selector:'node.target',style:{'border-width':2.5,'border-color':'#ffffff','font-size':12}},
-      {selector:'node.shared',style:{'border-width':2.5,'border-color':'#ffffff'}},
-      {selector:'edge',style:{'width':'data(w)','line-color':'data(color)','curve-style':'haystack','haystack-radius':.4,'opacity':.5}},
+      {selector:'node',style:{'background-color':'data(color)','label':'data(label)','color':'#26354b','font-size':10,'font-family':'monospace','text-valign':'bottom','text-margin-y':6,'width':'data(size)','height':'data(size)','border-width':1.5,'border-color':'#27374d','shape':'round-rectangle'}},
+      {selector:'node.target',style:{'border-width':3,'border-color':'#26354b','font-weight':'bold','font-size':12}},
+      {selector:'node.shared',style:{'border-width':2.5,'border-color':'#26354b'}},
+      {selector:'edge',style:{'label':'data(edgeLabel)','font-size':8,'color':'#344458','text-background-color':'#fff','text-background-opacity':0.9,'text-background-padding':2,'width':'data(w)','line-color':'data(color)','curve-style':'bezier','opacity':.8}},
       {selector:'edge.shared',style:{'line-color':SHARED_COLOR,'line-style':'dashed','opacity':.8}}
     ],
-    layout:{name:'cose',animate:true,randomize:true,padding:40,idealEdgeLength:function(){return 95;},nodeRepulsion:function(){return 7000;},numIter:12000,maxSimulationTime:3500}
+    layout:{name:'preset',fit:true,padding:55},
+    userZoomingEnabled:true,userPanningEnabled:true,userNodeSelectionEnabled:true,boxSelectionEnabled:true,autoungrabify:false,autounselectify:false
   });
   window.__cy.on('tap','node',function(evt){
     var id=evt.target.id();
@@ -1849,8 +1908,8 @@ on('chkRoute','change',function(){ if(state.tab==='mapa') renderMap(); });
 on('chkPeer','change',function(){ if(state.tab==='mapa') renderMap(); });
 on('chkHeat','change',function(){ if(state.tab==='mapa') renderMap(); });
 on('chkShared','change',function(){ if(state.tab==='grafo') renderGraph(); });
-on('btnRelayout','click',function(){ if(window.__cy) window.__cy.layout({name:'cose',animate:true,randomize:true,padding:40}).run(); });
-on('btnFit','click',function(){ if(window.__cy) window.__cy.fit(undefined,40); });
+on('btnRelayout','click',function(){ renderGraph(); });
+on('btnFit','click',function(){ if(window.__cy) window.__cy.fit(undefined,40); }); on('btnPng','click',downloadGraphPng); on('btnKml','click',downloadKml);
 on('ctSearch','input',function(){ renderContactsTab(); });
 on('ctModal','click',function(e){ if(e.target.id==='ctModal') $('#ctModal').classList.remove('on'); });
 try{ runSelfTest(); }catch(e){ showErr(e); }
