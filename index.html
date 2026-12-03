@@ -1676,7 +1676,7 @@ function renderGraph(){
     selectedByCase.get(cs.id).forEach(function(num){
       var ct=cs.contacts.get(num);if(!ct||(onlyShared&&!sharedSet[num]))return;
       var id='C:'+num,cls=sharedSet[num]?'shared':'contact';
-      if(!nodes.has(id))nodes.set(id,{id:id,label:num,color:sharedSet[num]?'#f59e0b':cs.color,cls:cls,width:42,height:48,number:num});
+      if(!nodes.has(id))nodes.set(id,{id:id,label:num,color:sharedSet[num]?'#f59e0b':cs.color,cls:cls,width:122,height:76,number:num});
       if(ct.inC>0)edges.push({id:'E:IN:'+cs.id+':'+num,source:id,target:'T:'+cs.id,kind:'inbound',calls:ct.inC,number:num,caseId:cs.id});
       if(ct.outC>0)edges.push({id:'E:OUT:'+cs.id+':'+num,source:'T:'+cs.id,target:id,kind:'outbound',calls:ct.outC,number:num,caseId:cs.id});
       /* Fallback for legacy/partial parsers which only populated total calls. */
@@ -1714,9 +1714,9 @@ function renderGraph(){
     ...Array.from(nodes.values()).map(function(n){return {data:{id:n.id,label:n.label,color:n.color,width:n.width,height:n.height,phone:iconObj[n.id]},classes:n.cls,position:positions[n.id]||{x:0,y:0}};}),
     ...edges.map(function(e){return {data:{...e,curve:e.kind==='inbound'?26:-26},classes:e.kind};})
   ],style:[
-    {selector:'node',style:{'label':'data(label)','color':'#162338','font-size':10,'font-family':'monospace','font-weight':'bold','text-valign':'bottom','text-margin-y':9,'text-background-color':'#fff','text-background-opacity':.96,'text-background-padding':2,'text-wrap':'none','min-zoomed-font-size':8,'width':'data(width)','height':'data(height)','shape':'round-rectangle','background-color':'#fff','background-opacity':0,'border-width':0,'background-image':'data(phone)','background-fit':'contain','background-width':27,'background-height':38,'background-position-x':'50%','background-position-y':'40%'}},
+    {selector:'node',style:{'label':'data(label)','color':'#162338','font-size':10,'font-family':'monospace','font-weight':'bold','text-valign':'bottom','text-halign':'center','text-margin-y':3,'text-background-color':'#fff','text-background-opacity':.96,'text-background-padding':2,'text-wrap':'none','min-zoomed-font-size':8,'width':'data(width)','height':'data(height)','shape':'round-rectangle','background-color':'#fff','background-opacity':0,'border-width':0,'background-image':'data(phone)','background-fit':'contain','background-width':25,'background-height':35,'background-position-x':'50%','background-position-y':'31%','cursor':'pointer'}},
     {selector:'node.target',style:{'label':'data(label)','color':'#fff','font-size':11,'text-valign':'center','text-halign':'center','text-margin-y':0,'text-background-opacity':0,'background-color':'data(color)','background-opacity':1,'shape':'round-rectangle','width':148,'height':76,'border-width':3,'border-color':'#25334b','background-image':'none','padding':'8px'}},
-    {selector:'node.shared',style:{'background-width':29,'background-height':40,'z-index':20}},
+    {selector:'node.shared',style:{'background-width':27,'background-height':37,'z-index':20,'border-width':1.5,'border-color':'#d18a00'}},
     {selector:'edge',style:{'width':function(ele){return Math.min(4,1.7+Math.sqrt(ele.data('calls'))*.28);},'line-color':'data(color)','target-arrow-color':'data(color)','target-arrow-shape':'triangle','target-arrow-fill':'filled','arrow-scale':.9,'curve-style':'unbundled-bezier','control-point-distances':'data(curve)','control-point-weights':.5,'opacity':.78,'line-outline-color':'#fff','line-outline-width':1}},
     {selector:'edge.inbound',style:{'line-color':'#2563eb','target-arrow-color':'#2563eb'}},
     {selector:'edge.outbound',style:{'line-color':'#15803d','target-arrow-color':'#15803d'}},
@@ -1726,7 +1726,7 @@ function renderGraph(){
   ],layout:{name:'preset',fit:true,padding:55},userZoomingEnabled:true,userPanningEnabled:true,userNodeSelectionEnabled:true,boxSelectionEnabled:true,autoungrabify:false,autounselectify:false});
   window.__cy.on('mouseover','node',function(evt){window.__cy.elements().addClass('dimmed');evt.target.closedNeighborhood().removeClass('dimmed').addClass('highlight');});
   window.__cy.on('mouseout','node',function(){window.__cy.elements().removeClass('dimmed highlight');});
-  window.__cy.on('tap','node',function(evt){var id=evt.target.id();if(id.indexOf('C:')===0)openContact(id.slice(2));});
+  window.__cy.on('tap','node',function(evt){var node=evt.target,num=node.data('number'),id=node.id();if(num){openContact(String(num));return;}if(id.indexOf('C:')===0)openContact(id.slice(2));});
 }
 
 function renderContactsTab(){
@@ -1757,8 +1757,17 @@ function renderContactsTab(){
   });
 }
 function openContact(num){
-  var cs=activeCase(); if(!cs) return;
-  var ct=cs.contacts.get(num); if(!ct) return;
+  num=String(num||'').trim();
+  var cs=activeCase(); if(!cs){toast('No hay un reporte activo. Selecciona o carga un reporte primero.','err');return;}
+  var ct=cs.contacts.get(num),requestedCase=cs;
+  if(!ct){
+    for(var i=0;i<state.cases.length;i++){
+      var candidate=state.cases[i],found=candidate.contacts.get(num);
+      if(found){cs=candidate;ct=found;break;}
+    }
+  }
+  if(!ct){toast('El grafo muestra el número '+esc(num)+', pero no hay llamadas registradas para él en los archivos cargados. Revisa el rango o vuelve a cargar los reportes.','err');return;}
+  var fromOtherCase=cs.id!==requestedCase.id;
   if(window.L&&map) map.closePopup();
   var sh=sharedNumbers();
   function tags(m){ return Array.from(m.entries()).map(function(e){ return '<span class="imei-tag">'+esc(e[0])+'<small>×'+e[1]+'</small></span>'; }).join('')||'<span style="color:var(--tx3)">—</span>'; }
@@ -1775,6 +1784,7 @@ function openContact(num){
   var shMark=sh[num]?'<span style="font-size:10px;color:'+SHARED_COLOR+';border:1px solid '+SHARED_COLOR+';border-radius:10px;padding:1px 8px;vertical-align:3px">COMPARTIDO</span>':'';
   document.getElementById('ctModalBody').innerHTML=
     '<div class="mhead"><span class="num'+(isObj?' obj':'')+'">'+esc(num)+(isObj?' <span class="badge-obj">OBJETIVO</span>':'')+' '+shMark+'</span><span class="sp"></span><button onclick="document.getElementById(\'ctModal\').classList.remove(\'on\')">Cerrar ✕</button></div>'+
+    (fromOtherCase?'<div style="margin:8px 0;padding:8px 10px;border:1px solid '+esc(cs.color)+';border-radius:7px;color:var(--tx2);font-size:11px">El número está asociado al objetivo <b class="mono" style="color:'+esc(cs.color)+'">'+esc(cs.target)+'</b>; se muestran datos de ese reporte (el objetivo seleccionado era '+esc(requestedCase.target)+').</div>':'')+
     '<div class="mgrid"><div class="mkpi"><b>'+ct.calls+'</b><span>Llamadas</span></div>'+
     '<div class="mkpi"><b>'+fmtMin(ct.min)+'</b><span>Minutos</span></div>'+
     '<div class="mkpi"><b><span style="color:var(--green)">'+ct.inC+'</span> / <span style="color:var(--cyan)">'+ct.outC+'</span></b><span>Entr / Sal</span></div>'+
@@ -1788,7 +1798,7 @@ function openContact(num){
     '<div class="mscroll"><table class="mcalls"><thead><tr><th>Fecha</th><th>Hora</th><th>Dir</th><th>Dur</th><th>Cantón</th><th>Ubicación</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'+
     '<div class="mfoot"><button class="primary" id="mMap">📍 Ver ubicaciones en el mapa</button><button id="mCsv">Exportar CSV</button></div>';
   document.getElementById('ctModal').classList.add('on');
-  document.getElementById('mMap').onclick=function(){ document.getElementById('ctModal').classList.remove('on'); focusContactOnMap(num); };
+  document.getElementById('mMap').onclick=function(){ document.getElementById('ctModal').classList.remove('on'); if(state.activeId!==cs.id){state.activeId=cs.id;resetFilters(true);renderHeaderInfo();renderCaseChips();renderContactsTab();} focusContactOnMap(num); };
   document.getElementById('mCsv').onclick=function(){ downloadCSV(ct.list,'contacto_'+num+'.csv'); };
 }
 function csvCell(v){ v=String(v==null?'':v); return '"'+v.replace(/"/g,'""')+'"'; }
