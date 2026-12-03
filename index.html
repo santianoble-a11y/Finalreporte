@@ -743,7 +743,7 @@ async function readSheets(file){
   return {engine:'Texto/CSV',sheets:[{name:'Texto',rows:csvToRows(text)}]};
 }
 /* Objetivo 1 = VERDE · Objetivo 2 = LILA · compartido = ÁMBAR */
-var PALETTE=['#34d399','#a78bfa','#f59e0b','#f472b6','#22d3ee','#ff4757'];
+var PALETTE=['#f97316','#16a34a','#7c3aed','#dc2626','#0f766e','#c026d3'];
 var SHARED_COLOR='#ffb020';
 var CONTACT_MAP_COLOR='#2563eb';
 var RELATION_COLORS=['#c026d3','#0891b2','#dc2626','#16a34a','#7c3aed','#ea580c','#0f766e','#be123c'];
@@ -1454,6 +1454,16 @@ function updateMapFilterOptions(){
   if(state.cases.length<2){target.value='all';rel.value='all';}
 }
 function pairForRelationValue(value){var ps=mapRelationPairs();for(var i=0;i<ps.length;i++)if(ps[i].key===value)return ps[i];return null;}
+function highlightMapConnection(targetPoint,contactPoint,title){
+  if(!window.L||!LY)return;
+  if(!LY.pair)LY.pair=L.layerGroup().addTo(map);
+  LY.pair.clearLayers();var pts=[];
+  if(targetPoint){pts.push(targetPoint);L.circleMarker(targetPoint,{radius:16,color:'#fff',weight:3,fillOpacity:0}).addTo(LY.pair);L.circleMarker(targetPoint,{radius:12,color:'#111827',weight:4,fillOpacity:0}).addTo(LY.pair);}
+  if(contactPoint){pts.push(contactPoint);L.circleMarker(contactPoint,{radius:15,color:'#fff',weight:3,fillOpacity:0}).addTo(LY.pair);L.circleMarker(contactPoint,{radius:11,color:CONTACT_MAP_COLOR,weight:4,fillOpacity:0}).addTo(LY.pair);}
+  if(targetPoint&&contactPoint){L.polyline([targetPoint,contactPoint],{color:'#111827',weight:10,opacity:.95}).addTo(LY.pair);L.polyline([targetPoint,contactPoint],{color:'#ffeb00',weight:5,opacity:1}).addTo(LY.pair);map.fitBounds(L.latLngBounds([targetPoint,contactPoint]).pad(.35),{maxZoom:15});}
+  else if(pts.length)map.setView(pts[0],15);
+  toast(esc(title)+(targetPoint&&contactPoint?' · objetivo y contacto resaltados':' · falta coordenada de uno de los extremos'),targetPoint&&contactPoint?'ok':'err');
+}
 function renderMultiMap(){
   var targetSel=document.getElementById('mapTargetFilter'),relSel=document.getElementById('mapRelationFilter');
   var targetValue=targetSel?targetSel.value:'all',relValue=relSel?relSel.value:'all';
@@ -1469,8 +1479,9 @@ function renderMultiMap(){
     visibleCases.forEach(function(cs){cs.calls.forEach(function(c){if(callPass(c)){c._cColor=cs.color;callsForList.push(c);}});});
     cityChipsRender(callsForList);renderCallList(callsForList,false);
   }else{
+    var listedCalls=new Set();
     selectedPairs.forEach(function(pair){
-      [pair.a,pair.b].forEach(function(cs){if(visibleCases.indexOf(cs)<0)return;cs.calls.forEach(function(c){if(callPass(c)&&pair.numbers.indexOf(String(c.contact))>=0){c._cColor=cs.color;callsForList.push(c);}});});
+      [pair.a,pair.b].forEach(function(cs){if(visibleCases.indexOf(cs)<0)return;cs.calls.forEach(function(c){if(callPass(c)&&pair.numbers.indexOf(String(c.contact))>=0){c._cColor=cs.color;if(!listedCalls.has(c.id)){listedCalls.add(c.id);callsForList.push(c);}}});});
     });
     callsForList.sort(function(a,b){return (a.ts||0)-(b.ts||0);});
     cityChipsRender(callsForList);renderCallList(callsForList,false);
@@ -1501,9 +1512,9 @@ function renderMultiMap(){
       [pair.a,pair.b].forEach(function(cs){if(visibleCases.indexOf(cs)<0)return;
         var subset=cs.calls.filter(function(c){return callPass(c)&&pair.numbers.indexOf(String(c.contact))>=0;}).sort(function(a,b){return (a.ts||0)-(b.ts||0);});
         subset.forEach(function(c,i){var targetGeo=focusValidGeo(c.geoT)?c.geoT:null,peerGeo=focusPeerGeoForCall(c);var a=targetGeo?[+targetGeo.lat,+targetGeo.lng]:null,b=peerGeo?[+peerGeo.geo.lat,+peerGeo.geo.lng]:null;
-          if(a){var m1=L.circleMarker(a,{radius:6,color:'#fff',weight:2,fillColor:cs.color,fillOpacity:.98});m1.bindPopup(pointPopup(c,i,subset.length,targetGeo,'Antena del objetivo '+cs.target),{maxWidth:330});m1.bindTooltip('Objetivo '+esc(cs.target)+' · llamada '+(i+1));m1.addTo(LY.pts);m1.on('click',function(){highlightRow(c);});allLL.push(a);}
-          if(b){var m2=L.circleMarker(b,{radius:5.5,color:'#fff',weight:2,fillColor:CONTACT_MAP_COLOR,fillOpacity:.98});m2.bindPopup(pointPopup(c,i,subset.length,peerGeo.geo,'Antena del número compartido '+c.contact),{maxWidth:330});m2.bindTooltip('Número compartido '+esc(c.contact)+' · llamada '+(i+1));m2.addTo(LY.sel);allLL.push(b);}
-          if(a&&b){var line=L.polyline([a,b],{color:color,weight:3.2,opacity:.92});line.bindPopup('<b>Relación '+esc(pair.a.target)+' ↔ '+esc(pair.b.target)+'</b><br>Registro de llamada de '+esc(cs.target)+' con '+esc(c.contact)+'<br>'+fmtFecha(c.fecha)+' '+esc(c.hora||'—')+' · '+(c.dir==='SALIENTE'?'Saliente':'Entrante'),{maxWidth:330});line.bindTooltip('Relación '+esc(pair.a.target)+' ↔ '+esc(pair.b.target)+' · '+esc(c.contact),{sticky:true});line.addTo(LY.route);}
+          if(a){var m1=L.circleMarker(a,{radius:6,color:'#fff',weight:2,fillColor:cs.color,fillOpacity:.98});m1.bindPopup(pointPopup(c,i,subset.length,targetGeo,'Antena del objetivo '+cs.target),{maxWidth:330});m1.bindTooltip('Objetivo '+esc(cs.target)+' · llamada '+(i+1));m1.addTo(LY.pts);m1.on('click',function(){highlightRow(c);highlightMapConnection(a,b,'Relación '+pair.a.target+' ↔ '+pair.b.target+' · '+c.contact);});allLL.push(a);}
+          if(b){var m2=L.circleMarker(b,{radius:5.5,color:'#fff',weight:2,fillColor:CONTACT_MAP_COLOR,fillOpacity:.98});m2.bindPopup(pointPopup(c,i,subset.length,peerGeo.geo,'Antena del número compartido '+c.contact),{maxWidth:330});m2.bindTooltip('Número compartido '+esc(c.contact)+' · llamada '+(i+1));m2.addTo(LY.sel);m2.on('click',function(){highlightRow(c);highlightMapConnection(a,b,'Relación '+pair.a.target+' ↔ '+pair.b.target+' · '+c.contact);});allLL.push(b);}
+          if(a&&b){var line=L.polyline([a,b],{color:color,weight:3.2,opacity:.92});line.bindPopup('<b>Relación '+esc(pair.a.target)+' ↔ '+esc(pair.b.target)+'</b><br>Registro de llamada de '+esc(cs.target)+' con '+esc(c.contact)+'<br>'+fmtFecha(c.fecha)+' '+esc(c.hora||'—')+' · '+(c.dir==='SALIENTE'?'Saliente':'Entrante'),{maxWidth:330});line.bindTooltip('Relación '+esc(pair.a.target)+' ↔ '+esc(pair.b.target)+' · '+esc(c.contact),{sticky:true});line.on('click',function(){highlightRow(c);highlightMapConnection(a,b,'Relación '+pair.a.target+' ↔ '+pair.b.target+' · '+c.contact);});line.addTo(LY.route);}
         });
       });
     });
@@ -1523,7 +1534,7 @@ function renderMap(){
   var targetFilter=document.getElementById('mapTargetFilter')?document.getElementById('mapTargetFilter').value:'all';
   var relationFilter=document.getElementById('mapRelationFilter')?document.getElementById('mapRelationFilter').value:'all';
   if(!focus&&targetFilter!=='all'){var chosen=state.cases.find(function(x){return x.id===targetFilter;});if(chosen)cs=chosen;}
-  var multi=!focus&&state.cases.length>1&&F.contact===''&&(targetFilter==='all'||relationFilter!=='all');
+  var multi=!focus&&state.cases.length>1&&(relationFilter!=='all'||(targetFilter==='all'&&F.contact===''));
   /* ===== MODO FOCO ===== */
   if(focus){
     var fcalls=filteredCalls().filter(function(c){return c.contact===focus;}).slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);});
@@ -1568,6 +1579,7 @@ function renderMap(){
   calls.forEach(function(c){ c._cColor=(ix.mode!=='off'&&c.geoT&&c.geoT.lat!=null)?colorOf(ix,c):undefined; });
   renderCallList(calls,false);
   renderLegend(ix,cs.calls.filter(function(c){ return passF(c,true); }));
+  if(targetFilter!=='all')document.getElementById('legendBox').insertAdjacentHTML('beforeend','<div><span class="sw" style="background:'+CONTACT_MAP_COLOR+'"></span><b>Contacto / otro extremo</b> — azul cuando está activa “Punta del contacto”</div>');
   var pts2=calls.filter(function(c){ return c.geoT&&c.geoT.lat!=null; }).sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
   if(document.getElementById('chkRoute').checked&&pts2.length>1){
     if(ix.mode==='off')
@@ -1591,7 +1603,7 @@ function renderMap(){
     var m=L.circleMarker([c.geoT.lat,c.geoT.lng],{radius:5.5,color:'#0b0e13',weight:1,fillColor:pc,fillOpacity:.95});
     m.bindPopup(pointPopup(c),{maxWidth:320});
     m.bindTooltip(esc(c.contact||'SERVICIO')+' · '+fmtFC(c.fecha)+' '+(c.hora||''),{direction:'top',offset:[0,-7]});
-    m.on('click',function(){ try{ highlightRow(c); }catch(e){ showErr(e); } });
+    m.on('click',function(){ try{ highlightRow(c); if(targetFilter!=='all'&&document.getElementById('chkPeer').checked){var pg=c.dir==='SALIENTE'?c.geoD:c.geoO;highlightMapConnection([+c.geoT.lat,+c.geoT.lng],focusValidGeo(pg)?[+pg.lat,+pg.lng]:null,'Objetivo '+cs.target+' ↔ contacto '+c.contact);} }catch(e){ showErr(e); } });
     m.addTo(LY.pts);
     if(targetFilter!=='all'&&document.getElementById('chkPeer').checked){
       var peer=c.dir==='SALIENTE'?c.geoD:c.geoO;
@@ -1600,6 +1612,7 @@ function renderMap(){
         L.circleMarker(pxy,{radius:5.5,color:'#fff',weight:1.5,fillColor:CONTACT_MAP_COLOR,fillOpacity:.98})
           .bindPopup(pointPopup(c,null,null,peer,'Antena registrada para el contacto '+c.contact),{maxWidth:330})
           .bindTooltip('Contacto '+esc(c.contact||'')+' · '+fmtFC(c.fecha)+' '+(c.hora||''))
+          .on('click',function(){highlightMapConnection(txy,pxy,'Objetivo '+cs.target+' ↔ contacto '+c.contact);})
           .addTo(LY.sel);
         L.polyline([txy,pxy],{color:'#2563eb',weight:1.4,dashArray:'4 6',opacity:.6})
           .bindTooltip('Objetivo ↔ contacto · '+esc(c.contact||''),{sticky:true}).addTo(LY.route);
@@ -2047,7 +2060,7 @@ document.querySelectorAll('#tabs button').forEach(function(b){
 });
 on('btnResetF','click',function(){ resetFilters(); });
 on('mapTargetFilter','change',function(){var id=document.getElementById('mapTargetFilter').value;if(id!=='all'){state.activeId=id;resetFilters(true);}state.mapFocus=null;if(state.tab==='mapa')renderMap();});
-on('mapRelationFilter','change',function(){state.mapFocus=null;if(state.tab==='mapa')renderMap();});
+on('mapRelationFilter','change',function(){if(document.getElementById('mapRelationFilter').value!=='all'){F.contact='';document.getElementById('fContact').value='';}state.mapFocus=null;if(state.tab==='mapa')renderMap();});
 on('selBase','change',function(){ setBasemap(); });
 on('btnFocusClear','click',function(){ state.mapFocus=null; renderMap(); });
 on('dClose','click',function(){ $('#diagModal').classList.remove('on'); });
