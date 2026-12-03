@@ -255,7 +255,7 @@ table.mcalls td{padding:4px 7px;border-bottom:1px solid #1a2029;font-family:var(
   <div id="caseInfo"></div>
   <div id="caseChips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
   <div class="hspace"></div>
-  <button id="btnExport">Exportar CSV</button>
+  <button id="btnExport">CSV de llamadas</button>
   <button id="btnReset" style="border-color:var(--red);color:var(--red)">🗑 Eliminar todo</button>
   <button id="btnAdd">+ Cargar caso</button>
 </header>
@@ -1878,11 +1878,10 @@ function openContact(num){
     '<div class="msec"><h4>Horario de actividad</h4><div class="hoursbars">'+bars+'</div><div class="hours-lbl">'+lbls+'</div></div>'+
     '<div class="msec"><h4>Detalle ('+Math.min(300,ct.list.length)+' de '+ct.list.length+')</h4>'+
     '<div class="mscroll"><table class="mcalls"><thead><tr><th>Fecha</th><th>Hora</th><th>Dir</th><th>Dur</th><th>Cantón</th><th>Ubicación</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'+
-    '<div class="mfoot"><button class="primary" id="mMap">📍 Ver ubicaciones en el mapa</button><button id="mPdf">Exportar PDF ordenado</button><button id="mCsv">Descargar CSV</button></div>';
+    '<div class="mfoot"><button class="primary" id="mMap">📍 Ver ubicaciones en el mapa</button><button class="primary" id="mPdf" style="font-weight:800">⬇ Descargar ficha PDF ordenada</button></div>';
   document.getElementById('ctModal').classList.add('on');
   document.getElementById('mMap').onclick=function(){ document.getElementById('ctModal').classList.remove('on'); if(state.activeId!==cs.id){state.activeId=cs.id;resetFilters(true);renderHeaderInfo();renderCaseChips();renderContactsTab();} focusContactOnMap(num); };
   document.getElementById('mPdf').onclick=function(){ downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedCase.target); };
-  document.getElementById('mCsv').onclick=function(){ downloadCSV(ct.list,'contacto_'+num+'.csv'); };
 }
 function pdfText(v){return String(v==null?'—':v).replace(/[\u0000-\u001f]/g,' ').trim()||'—';}
 function downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedTarget){
