@@ -1168,17 +1168,18 @@ function setBasemap(){
   map.getPane('tilePane').style.filter=cfg.dark?'invert(1) hue-rotate(180deg) brightness(.92) saturate(.75)':'none';
 }
 window.__openFicha=function(n){ openContact(n); };
-function pointPopup(c,idx,total){
-  var g=c.geoT||{};
+function pointPopup(c,idx,total,location,locationSource){
+  var g=location||c.geoT||{};
   var h='<div style="min-width:240px">';
   if(idx!=null) h+='<div class="psub">Llamada '+(idx+1)+' de '+(total||'?')+' con este contacto</div>';
   h+='<div class="psub">Comunicación</div>'+
+    (locationSource?'<div class="psub">Fuente de coordenadas: '+esc(locationSource)+'</div>':'')+
     '<div style="font:700 13px var(--mono);margin-bottom:4px"><span class="obj">'+esc(c.target)+'</span> ↔ <span style="color:var(--amber)">'+esc(c.contact||'SERVICIO / BUZÓN')+'</span></div>'+
     '<div class="psub">'+(c.dir==='SALIENTE'?'⬆ SALIENTE del objetivo':'⬇ ENTRANTE al objetivo')+'</div>'+
     '<table class="ptable">'+
     '<tr><td>Fecha / Hora</td><td>'+fmtFecha(c.fecha)+' · '+(c.hora||'—')+'</td></tr>'+
     '<tr><td>Duración</td><td>'+fmtDur(c.dur)+'</td></tr>'+
-    (g.dir?'<tr><td>Ubicación</td><td>'+esc(g.dir)+'</td></tr>':'')+
+    (g.dir?'<tr><td>Ubicación descriptiva</td><td>'+esc(g.dir)+'</td></tr>':'')+
     '<tr><td>Cantón</td><td>'+esc(g.canton||'—')+(g.prov?' · '+esc(g.prov):'')+'</td></tr>'+
     (g.celda?'<tr><td>Celda</td><td>'+esc(g.celda)+'</td></tr>':'')+
     (c.imeiT?'<tr><td>IMEI objetivo</td><td>'+esc(c.imeiT)+'</td></tr>':'')+
@@ -1413,48 +1414,53 @@ function renderMap(){
   if(focus){
     var fcalls=filteredCalls().filter(function(c){ return c.contact===focus; })
       .slice().sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
-    var pts=fcalls.filter(function(c){ return c.geoT&&c.geoT.lat!=null; });
+    var mapped=fcalls.map(function(c){return {call:c,loc:focusGeoForCall(c)};}).filter(function(x){return !!x.loc;});
     document.getElementById('focusNum').textContent=focus;
-    document.getElementById('focusCnt').textContent='· '+fcalls.length+' llamada(s) · '+pts.length+' ubicación(es)';
+    document.getElementById('focusCnt').textContent='· '+fcalls.length+' llamada(s) · '+mapped.length+' con coordenadas';
     fb.classList.add('on');
     var fix=buildLocIndex(cs);
     cityChipsRender(fcalls);
     renderCallList(fcalls,true);
     renderLegend(fix,cs.calls.filter(function(c){ return c.contact===focus&&passF(c,true); }));
-    if(document.getElementById('chkRoute').checked&&pts.length>1){
-      L.polyline(pts.map(function(c){ return [c.geoT.lat,c.geoT.lng]; }),
+    appendFocusLocationInfo(fcalls,mapped);
+    if(document.getElementById('chkRoute').checked&&mapped.length>1){
+      L.polyline(mapped.map(function(x){ return [+x.loc.geo.lat,+x.loc.geo.lng]; }),
         {color:'#f472b6',weight:1.8,dashArray:'4 6',opacity:.7})
-        .bindTooltip('Orden cronológico con '+esc(focus),{sticky:true}).addTo(LY.route);
+        .bindTooltip('Secuencia cronológica de ubicaciones disponibles con '+esc(focus),{sticky:true}).addTo(LY.route);
     }
-    pts.forEach(function(c,i){
+    mapped.forEach(function(item,i){
+      var c=item.call,g=item.loc.geo,source=item.loc.source;
       var fcol=(fix.mode==='off')?null:colorOf(fix,c);
       var icon=L.divIcon({className:'',html:'<div class="ptnum-i"'+(fcol?' style="background:'+fcol+';box-shadow:0 0 8px '+fcol+'"':'')+'>'+(i+1)+'</div>',iconSize:[22,22],iconAnchor:[11,11]});
-      var m=L.marker([c.geoT.lat,c.geoT.lng],{icon:icon,riseOnHover:true});
-      m.bindPopup(pointPopup(c,i,fcalls.length),{maxWidth:320});
-      m.bindTooltip('#'+(i+1)+' · '+fmtFC(c.fecha)+' '+(c.hora||'')+' · '+esc(c.cantonT||(c.geoT.canton||'')),{direction:'top',offset:[0,-12],className:'ptool'});
+      var m=L.marker([+g.lat,+g.lng],{icon:icon,riseOnHover:true});
+      m.bindPopup(pointPopup(c,i,mapped.length,g,source),{maxWidth:340});
+      m.bindTooltip('#'+(i+1)+' · '+fmtFC(c.fecha)+' '+(c.hora||'')+' · '+esc(g.canton||g.dir||c.cantonT||''),{direction:'top',offset:[0,-12],className:'ptool'});
       m.addTo(LY.pts);
       focusMarkers.push(m);
     });
     if(document.getElementById('chkPeer').checked){
       fcalls.forEach(function(c){
         var peer=(c.dir==='SALIENTE')?c.geoD:c.geoO;
-        if(peer&&peer.lat!=null){
+        if(peer&&peer.lat!=null&&peer.lng!=null&&isFinite(+peer.lat)&&isFinite(+peer.lng)){
           var icon2=L.divIcon({className:'',html:'<div class="ptpeer-i"></div>',iconSize:[14,14],iconAnchor:[7,7]});
-          var m2=L.marker([peer.lat,peer.lng],{icon:icon2,opacity:.9});
-          m2.bindPopup('<div class="pnum">'+esc(c.contact)+'</div><div class="psub">Ubicación del contacto</div><table class="ptable">'+
+          var m2=L.marker([+peer.lat,+peer.lng],{icon:icon2,opacity:.9});
+          m2.bindPopup('<div class="pnum">'+esc(c.contact)+'</div><div class="psub">Coordenadas del extremo asociado al contacto</div><table class="ptable">'+
             '<tr><td>Fecha</td><td>'+fmtFecha(c.fecha)+' '+(c.hora||'')+'</td></tr>'+
-            (peer.dir?'<tr><td>Ubicación</td><td>'+esc(peer.dir)+'</td></tr>':'')+
+            (peer.dir?'<tr><td>Ubicación descriptiva</td><td>'+esc(peer.dir)+'</td></tr>':'')+
             '<tr><td>Cantón</td><td>'+esc(peer.canton||'—')+'</td></tr></table>',{maxWidth:300});
           m2.addTo(LY.sel);
           var tgt=(c.dir==='SALIENTE')?c.geoO:c.geoD;
-          if(tgt&&tgt.lat!=null) L.polyline([[tgt.lat,tgt.lng],[peer.lat,peer.lng]],{color:'#22d3ee',weight:1,dashArray:'3 5',opacity:.45}).addTo(LY.sel);
+          if(tgt&&tgt.lat!=null&&tgt.lng!=null) L.polyline([[+tgt.lat,+tgt.lng],[+peer.lat,+peer.lng]],{color:'#22d3ee',weight:1,dashArray:'3 5',opacity:.45}).addTo(LY.sel);
         }
       });
     }
-    if(pts.length===1) map.setView([pts[0].geoT.lat,pts[0].geoT.lng],15);
-    else if(pts.length>1) map.fitBounds(L.latLngBounds(pts.map(function(c){ return [c.geoT.lat,c.geoT.lng]; })).pad(.2),{maxZoom:16});
-    addJourneyMarkers(fcalls,(cs?cs.target:'')+' · '+focus);
-    if(!pts.length) toast('El contacto '+esc(focus)+' no tiene ubicaciones con coordenadas en el rango filtrado.','err');
+    if(mapped.length===1)map.setView([+mapped[0].loc.geo.lat,+mapped[0].loc.geo.lng],15);
+    else if(mapped.length>1)map.fitBounds(L.latLngBounds(mapped.map(function(x){return [+x.loc.geo.lat,+x.loc.geo.lng];})).pad(.2),{maxZoom:16});
+    if(!mapped.length){
+      var addr=fcalls.some(function(c){var g=c.geoT||{},p=c.dir==='SALIENTE'?c.geoD:c.geoO;return !!((g.dir||g.canton)||(p&&(p.dir||p.canton)));});
+      if(!fcalls.length)toast('No hay llamadas del contacto '+esc(focus)+' en el reporte cargado.','err');
+      else if(!addr)toast('Este número tiene llamadas, pero los registros no incluyen coordenadas ni descripciones de ubicación.','err');
+    }
     return;
   }
   fb.classList.remove('on');
@@ -1559,9 +1565,13 @@ function renderCallList(calls,focusMode){
   w.innerHTML=calls.map(function(c,i){
     var numTag=focusMode? '<span style="color:var(--pink);font-weight:700">'+(i+1)+'.</span> ' : '';
     var cc=c._cColor? '<span style="color:'+c._cColor+'">●</span> ' : '';
+    var focusLoc=focusMode?(c.geoT||((c.dir==='SALIENTE')?c.geoD:c.geoO)||{}):(c.geoT||{});
+    var locText=focusLoc.dir||focusLoc.canton||c.cantonT||'—';
+    var hasCoords=focusMode&&focusGeoForCall(c);
+    var locState=focusMode?(hasCoords?' · coordenadas':' · solo descripción') : '';
     return '<div class="callrow" data-i="'+i+'"><div class="l1"><span>'+numTag+cc+fmtFC(c.fecha)+' '+(c.hora||'—')+'</span>'+
     '<span class="badge '+(c.dir==='ENTRANTE'?'b-in':'b-out')+'">'+(c.dir==='ENTRANTE'?'ENT':'SAL')+'</span></div>'+
-    '<div class="l2 mono">'+esc(c.contact||'SERVICIO / BUZÓN')+' · '+c.dur+'s · '+esc(c.cantonT||(c.geoT?c.geoT.canton:'—'))+'</div></div>';
+    '<div class="l2 mono">'+esc(c.contact||'SERVICIO / BUZÓN')+' · '+c.dur+'s · '+esc(locText)+esc(locState)+'</div></div>';
   }).join('');
   w.querySelectorAll('.callrow').forEach(function(r){
     r.addEventListener('click',function(){
@@ -1606,13 +1616,35 @@ function selectCall(c,fromMap,rowEl){
   document.querySelectorAll('.callrow').forEach(function(r){ r.classList.remove('sel'); });
   if(rowEl) rowEl.classList.add('sel');
 }
+function focusGeoForCall(c){
+  function hasCoords(g){return !!(g&&g.lat!=null&&g.lng!=null&&isFinite(+g.lat)&&isFinite(+g.lng)&&Math.abs(+g.lat)<=90&&Math.abs(+g.lng)<=180);}
+  if(hasCoords(c.geoT)) return {geo:c.geoT,source:'Antena registrada para el objetivo'};
+  var peer=c.dir==='SALIENTE'?c.geoD:c.geoO;
+  if(hasCoords(peer)) return {geo:peer,source:'Coordenadas del extremo asociado al contacto'};
+  return null;
+}
+function appendFocusLocationInfo(calls,mapped){
+  var el=document.getElementById('legendBox');if(!el)return;
+  var groups=new Map(),withText=0;
+  calls.forEach(function(c){
+    var g=c.geoT||{},peer=c.dir==='SALIENTE'?c.geoD:c.geoO;
+    var text=(g.dir||'').trim()||(g.canton||'').trim()||(peer&&((peer.dir||'').trim()||(peer.canton||'').trim()))||'';
+    if(text){withText++;var old=groups.get(text)||0;groups.set(text,old+1);}
+  });
+  var html='<div class="lsec">UBICACIONES DEL REGISTRO · '+mapped.length+'/'+calls.length+' reportes con coordenadas</div>';
+  if(mapped.length)html+='<div style="color:var(--tx2);margin-bottom:5px">Los puntos usan coordenadas del objetivo; si faltan, se usa el extremo asociado al contacto y se identifica en el marcador.</div>';
+  if(!mapped.length&&withText)html+='<div style="color:#fbbf24;font-weight:600;margin:4px 0">Hay direcciones descriptivas, pero estos reportes no traen latitud/longitud. No se puede ubicarlas como puntos precisos sin coordenadas.</div>';
+  if(groups.size){html+='<div class="lsec">DESCRIPCIONES DE UBICACIÓN (texto, no necesariamente coordenadas)</div>';Array.from(groups.entries()).sort(function(a,b){return b[1]-a[1];}).slice(0,12).forEach(function(entry){html+='<div class="li" style="cursor:default"><span class="sw" style="background:#94a3b8"></span><span>'+esc(entry[0])+'</span><span class="n"> ×'+entry[1]+'</span></div>';});if(groups.size>12)html+='<div style="color:var(--tx3)">y '+(groups.size-12)+' descripciones más; consulta la ficha completa del número.</div>';}
+  el.insertAdjacentHTML('beforeend',html);
+}
 function focusContactOnMap(num){
-  var cs=activeCase(); if(!cs) return;
-  switchTab('mapa');
-  state.mapFocus=num;
+  var cs=activeCase();if(!cs)return;
+  var hadFilters=!!(F.from||F.to||F.dir!=='ALL'||F.contact||F.canton||F.loc);
+  resetFilters(true);
+  switchTab('mapa');state.mapFocus=num;
+  var exact=cs.calls.filter(function(c){return c.contact===num;}),mapped=exact.filter(function(c){return !!focusGeoForCall(c);});
   renderMap();
-  var n=filteredCalls().filter(function(c){ return c.contact===num; }).length;
-  toast('📍 Modo foco: mostrando <b>solo</b> las ubicaciones del objetivo con <b class="mono">'+esc(num)+'</b> ('+n+' llamadas, numeradas en orden cronológico).','ok');
+  if(exact.length)toast('📍 '+exact.length+' llamadas del número '+esc(num)+'; '+mapped.length+' con coordenadas.'+(hadFilters?' Se limpiaron los filtros previos para mostrar el historial completo.':''),'ok');
 }
 function clearMapSel(){
   state.mapFocus=null;
