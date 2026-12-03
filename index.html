@@ -750,6 +750,44 @@ var SHARED_COLOR='#ffb020';
 var CONTACT_MAP_COLOR='#2563eb';
 var RELATION_COLORS=['#c026d3','#0891b2','#dc2626','#16a34a','#7c3aed','#ea580c','#0f766e','#be123c'];
 var state={cases:[],activeId:null,tab:'dash',diag:[],mapFocus:null};
+var workspaceDbPromise=null,workspaceSaveTimer=null;
+function openWorkspaceDB(){
+  if(!window.indexedDB)return Promise.reject(new Error('IndexedDB no disponible'));
+  if(workspaceDbPromise)return workspaceDbPromise;
+  workspaceDbPromise=new Promise(function(resolve,reject){var req=indexedDB.open('cdr-explorer-local',1);req.onupgradeneeded=function(){var db=req.result;if(!db.objectStoreNames.contains('workspace'))db.createObjectStore('workspace');};req.onsuccess=function(){resolve(req.result);};req.onerror=function(){reject(req.error||new Error('No se pudo abrir el almacenamiento local'));};});
+  return workspaceDbPromise;
+}
+function workspaceSnapshot(){
+  return {savedAt:Date.now(),cases:state.cases.map(function(cs){return {id:cs.id,name:cs.name,target:cs.target,color:cs.color,calls:cs.calls};}),activeId:state.activeId,tab:state.tab,filters:{from:F.from,to:F.to,dir:F.dir,contact:F.contact,canton:F.canton,loc:F.loc},mapTarget:document.getElementById('mapTargetFilter')?document.getElementById('mapTargetFilter').value:'all',mapRelation:document.getElementById('mapRelationFilter')?document.getElementById('mapRelationFilter').value:'all',chkPeer:!!(document.getElementById('chkPeer')&&document.getElementById('chkPeer').checked),chkRoute:!!(document.getElementById('chkRoute')&&document.getElementById('chkRoute').checked)};
+}
+function saveWorkspaceNow(){
+  if(!state.cases.length)return Promise.resolve(false);
+  var snapshot;try{snapshot=workspaceSnapshot();}catch(e){return Promise.reject(e);}
+  return openWorkspaceDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction('workspace','readwrite');tx.objectStore('workspace').put(snapshot,'current');tx.oncomplete=function(){resolve(true);};tx.onerror=function(){reject(tx.error||new Error('No se pudo guardar el análisis'));};tx.onabort=function(){reject(tx.error||new Error('Se canceló el guardado del análisis'));};});});
+}
+function scheduleWorkspaceSave(){
+  if(!state.cases.length)return;
+  clearTimeout(workspaceSaveTimer);
+  workspaceSaveTimer=setTimeout(function(){saveWorkspaceNow().catch(function(e){if(window.console&&console.warn)console.warn('No se pudo conservar la sesión del CDR Explorer',e);});},250);
+}
+function restoreWorkspace(){
+  return openWorkspaceDB().then(function(db){return new Promise(function(resolve,reject){var tx=db.transaction('workspace','readonly'),req=tx.objectStore('workspace').get('current');req.onsuccess=function(){resolve(req.result||null);};req.onerror=function(){reject(req.error||new Error('No se pudo leer el análisis guardado'));};});}).then(function(saved){
+    if(!saved||!Array.isArray(saved.cases)||!saved.cases.length)return false;
+    state.cases=saved.cases.map(function(item){var cs={id:item.id||('C'+Date.now()+Math.random()),name:item.name||'',target:item.target,color:item.color||'#f97316',calls:Array.isArray(item.calls)?item.calls:[],logs:[],contacts:new Map()};cs.contacts=buildContacts(cs.calls,cs.target);cs.rebuildMeta=function(){var ds=this.calls.map(function(c){return c.fecha;}).filter(Boolean).sort();this.first=ds[0]||'';this.last=ds[ds.length-1]||'';};cs.rebuildMeta();return cs;});
+    state.activeId=state.cases.some(function(cs){return cs.id===saved.activeId;})?saved.activeId:state.cases[0].id;state.diag=[];state.mapFocus=null;
+    showApp();resetFilters(true);
+    var f=saved.filters||{};F.from=f.from||'';F.to=f.to||'';F.dir=f.dir||'ALL';F.contact=f.contact||'';F.canton=f.canton||'';F.loc=f.loc||'';
+    ['fFrom','fTo','fDir','fContact','fCanton'].forEach(function(id){var el=document.getElementById(id);if(!el)return;var key={fFrom:'from',fTo:'to',fDir:'dir',fContact:'contact',fCanton:'canton'}[id];if(key==='contact'||key==='canton'){if(Array.from(el.options).some(function(o){return o.value===F[key];}))el.value=F[key];else{F[key]='';el.value='';}}else el.value=F[key];});
+    if(document.getElementById('chkPeer'))document.getElementById('chkPeer').checked=!!saved.chkPeer;
+    if(document.getElementById('chkRoute'))document.getElementById('chkRoute').checked=saved.chkRoute!==false;
+    renderAll();
+    if(document.getElementById('mapTargetFilter'))document.getElementById('mapTargetFilter').value=saved.mapTarget||'all';
+    if(document.getElementById('mapRelationFilter'))document.getElementById('mapRelationFilter').value=saved.mapRelation||'all';
+    var tab=['dash','mapa','grafo','contactos','log'].indexOf(saved.tab)>=0?saved.tab:'dash';state.tab=tab;switchTab(tab);
+    return true;
+  });
+}
+window.addEventListener('pagehide',function(){if(state.cases.length){saveWorkspaceNow().catch(function(){});}});
 var F={from:'',to:'',dir:'ALL',contact:'',canton:'',loc:''};
 var colorMode='ubic';   /* ubic | canton | dia | off */
 function activeCase(){ for(var i=0;i<state.cases.length;i++) if(state.cases[i].id===state.activeId) return state.cases[i]; return null; }
@@ -851,7 +889,7 @@ function showApp(){
 function ingest(parsed,fname){
   var res=registerCase(fname,parsed);
   if(res){
-    showApp(); resetFilters(true); renderAll(); switchTab('dash');
+    showApp(); resetFilters(true); renderAll(); switchTab('dash'); scheduleWorkspaceSave();
     toast('✔ '+esc(fname)+'<br>Estilo: <b>'+esc(parsed.info.style)+'</b> · Objetivo <b class="mono obj">'+esc(res.target)+'</b> · <b>'+parsed.calls.length+'</b> llamadas únicas ('+parsed.info.duplicates+' duplicados fusionados)','ok');
   } else {
     renderLogTab();
@@ -935,7 +973,7 @@ function resetFilters(silent){
   if(!silent) renderActive();
 }
 function switchTab(t){
-  state.tab=t;
+  state.tab=t;scheduleWorkspaceSave();
   document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on',b.dataset.tab===t); });
   document.querySelectorAll('.panel').forEach(function(p){ p.classList.toggle('on',p.id==='p-'+t); });
   renderActive();
@@ -961,7 +999,7 @@ function renderCaseChips(){
     d.className='chip'+(cs.id===state.activeId?' active':'');
     d.style.color=cs.color;
     d.innerHTML='<span class="dot" style="background:'+cs.color+'"></span><span style="color:'+(cs.id===state.activeId?cs.color:'inherit')+'">'+esc(cs.target)+'</span>';
-    d.onclick=function(){ try{ state.activeId=cs.id; state.mapFocus=null; resetFilters(true); renderAll(); }catch(e){ showErr(e); } };
+    d.onclick=function(){ try{ state.activeId=cs.id; state.mapFocus=null; resetFilters(true); renderAll(); scheduleWorkspaceSave(); }catch(e){ showErr(e); } };
     w.appendChild(d);
   });
 }
@@ -1881,10 +1919,11 @@ function openContact(num){
     '<div class="mfoot"><button class="primary" id="mMap">📍 Ver ubicaciones en el mapa</button><button class="primary" id="mPdf" style="font-weight:800">⬇ Descargar ficha PDF ordenada</button></div>';
   document.getElementById('ctModal').classList.add('on');
   document.getElementById('mMap').onclick=function(){ document.getElementById('ctModal').classList.remove('on'); if(state.activeId!==cs.id){state.activeId=cs.id;resetFilters(true);renderHeaderInfo();renderCaseChips();renderContactsTab();} focusContactOnMap(num); };
-  document.getElementById('mPdf').onclick=function(){ downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedCase.target); };
+  document.getElementById('mPdf').onclick=function(){ var pdfTab=null;try{pdfTab=window.open('about:blank','_blank');}catch(e){} downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedCase.target,pdfTab); };
 }
 function pdfText(v){return String(v==null?'—':v).replace(/[\u0000-\u001f]/g,' ').trim()||'—';}
-function downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedTarget){
+function downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedTarget,pdfTab){
+  saveWorkspaceNow().catch(function(e){if(window.console&&console.warn)console.warn('No se pudo guardar estado antes del PDF',e);});
   try{
     if(!window.jspdf||!window.jspdf.jsPDF){toast('No se cargó el generador PDF. Revisa tu conexión y vuelve a intentar.','err');return;}
     var PDF=window.jspdf.jsPDF,doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
@@ -1929,8 +1968,8 @@ function downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedTarget){
     doc.autoTable({startY:y,head:[['FECHA','HORA','DIRECCION','DURACION','CANTON','UBICACION REGISTRADA']],body:body,theme:'grid',margin:{left:left,right:13,bottom:15,top:15},styles:{font:'helvetica',fontSize:7,cellPadding:2.2,overflow:'linebreak',textColor:[35,47,65],lineColor:line,lineWidth:.15,valign:'middle'},headStyles:{fillColor:navy,textColor:[255,255,255],fontStyle:'bold',fontSize:7},alternateRowStyles:{fillColor:[247,249,252]},columnStyles:{0:{cellWidth:23},1:{cellWidth:20},2:{cellWidth:27},3:{cellWidth:20},4:{cellWidth:32},5:{cellWidth:'auto'}},showHead:'everyPage',rowPageBreak:'avoid',didDrawPage:function(){var n=doc.internal.getNumberOfPages();doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(muted[0],muted[1],muted[2]);doc.text('CDR Explorer · '+pdfText(num),left,H-7);doc.text('Pagina '+n,right,H-7,{align:'right'});}});
     var filename='ficha_contacto_'+safeNum+'.pdf';
     var pdfBlob=doc.output('blob'),pdfUrl=URL.createObjectURL(pdfBlob);
-    showPdfActionChooser(pdfUrl,filename);
-    toast('PDF listo. Elige abrirlo en otra pestaña o descargarlo; el aplicativo permanecerá abierto.','ok');
+    if(pdfTab&&!pdfTab.closed){pdfTab.document.title=filename;pdfTab.location.replace(pdfUrl);toast('PDF abierto en otra pestaña. El análisis queda guardado para que puedas volver sin recargar los reportes.','ok');}
+    else {showPdfActionChooser(pdfUrl,filename);toast('El PDF está listo. El análisis se conserva en este dispositivo al volver.','ok');}
   }catch(e){showErr(e);toast('No se pudo generar el PDF. Revisa la conexión y vuelve a intentarlo.','err');}
 }
 function showPdfActionChooser(pdfUrl,filename){
@@ -2084,6 +2123,7 @@ on('btnDemo','click',function(){ try{ makeDemo(); }catch(e){ showErr(e); } });
 on('btnAdd','click',function(){ $('#loader').style.display='flex'; });
 /* Eliminar todo: borra los casos cargados y vuelve a la pantalla inicial para cargar otra base */
 function resetAll(){
+  try{openWorkspaceDB().then(function(db){var tx=db.transaction('workspace','readwrite');tx.objectStore('workspace').delete('current');});}catch(e){}
   state.cases=[]; state.activeId=null; state.mapFocus=null; state.diag=[]; state.tab='dash';
   F.from='';F.to='';F.dir='ALL';F.contact='';F.canton='';F.loc='';
   if(timelineChart){ try{ timelineChart.destroy(); }catch(e){} timelineChart=null; }
@@ -2120,13 +2160,13 @@ document.querySelectorAll('#tabs button').forEach(function(b){
 ['fFrom','fTo','fDir','fContact','fCanton'].forEach(function(id){
   on(id,'change',function(){
     F.from=$('#fFrom').value; F.to=$('#fTo').value; F.dir=$('#fDir').value; F.contact=$('#fContact').value; F.canton=$('#fCanton').value;
-    renderActive(); renderContactsTab();
+    renderActive(); renderContactsTab(); scheduleWorkspaceSave();
     var cs=activeCase(); if(cs) $('#filterCount').textContent=filteredCalls().length+' filtradas';
   });
 });
 on('btnResetF','click',function(){ resetFilters(); });
-on('mapTargetFilter','change',function(){var id=document.getElementById('mapTargetFilter').value;if(id!=='all'){state.activeId=id;resetFilters(true);}else{F.contact='';document.getElementById('fContact').value='';var active=activeCase();document.getElementById('filterCount').textContent=active?active.calls.filter(callPass).length+' filtradas':'';}state.mapFocus=null;if(state.tab==='mapa')renderMap();});
-on('mapRelationFilter','change',function(){if(document.getElementById('mapRelationFilter').value!=='all'||document.getElementById('mapTargetFilter').value==='all'){F.contact='';document.getElementById('fContact').value='';var active=activeCase();document.getElementById('filterCount').textContent=active?active.calls.filter(callPass).length+' filtradas':'';}state.mapFocus=null;if(state.tab==='mapa')renderMap();});
+on('mapTargetFilter','change',function(){var id=document.getElementById('mapTargetFilter').value;if(id!=='all'){state.activeId=id;resetFilters(true);}else{F.contact='';document.getElementById('fContact').value='';var active=activeCase();document.getElementById('filterCount').textContent=active?active.calls.filter(callPass).length+' filtradas':'';}state.mapFocus=null;if(state.tab==='mapa')renderMap();scheduleWorkspaceSave();});
+on('mapRelationFilter','change',function(){if(document.getElementById('mapRelationFilter').value!=='all'||document.getElementById('mapTargetFilter').value==='all'){F.contact='';document.getElementById('fContact').value='';var active=activeCase();document.getElementById('filterCount').textContent=active?active.calls.filter(callPass).length+' filtradas':'';}state.mapFocus=null;if(state.tab==='mapa')renderMap();scheduleWorkspaceSave();});
 on('selBase','change',function(){ setBasemap(); });
 on('btnFocusClear','click',function(){ state.mapFocus=null; renderMap(); });
 on('dClose','click',function(){ $('#diagModal').classList.remove('on'); });
@@ -2159,6 +2199,7 @@ on('ctSearch','input',function(){ renderContactsTab(); });
 on('ctModal','click',function(e){ if(e.target.id==='ctModal') $('#ctModal').classList.remove('on'); });
 try{ runSelfTest(); }catch(e){ showErr(e); }
 renderLogTab();
+restoreWorkspace().then(function(ok){if(ok)toast('Análisis anterior restaurado desde este dispositivo. Ya puedes continuar sin volver a cargar los reportes.','ok');}).catch(function(e){if(window.console&&console.warn)console.warn('No se encontró una sesión previa para restaurar',e);});
 </script>
 </body>
 </html>
