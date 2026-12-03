@@ -1534,7 +1534,7 @@ function renderMap(){
   var targetFilter=document.getElementById('mapTargetFilter')?document.getElementById('mapTargetFilter').value:'all';
   var relationFilter=document.getElementById('mapRelationFilter')?document.getElementById('mapRelationFilter').value:'all';
   if(!focus&&targetFilter!=='all'){var chosen=state.cases.find(function(x){return x.id===targetFilter;});if(chosen)cs=chosen;}
-  var multi=!focus&&state.cases.length>1&&(relationFilter!=='all'||(targetFilter==='all'&&F.contact===''));
+  var multi=!focus&&state.cases.length>1&&(relationFilter!=='all'||targetFilter==='all');
   /* ===== MODO FOCO ===== */
   if(focus){
     var fcalls=filteredCalls().filter(function(c){return c.contact===focus;}).slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);});
@@ -2059,8 +2059,8 @@ document.querySelectorAll('#tabs button').forEach(function(b){
   });
 });
 on('btnResetF','click',function(){ resetFilters(); });
-on('mapTargetFilter','change',function(){var id=document.getElementById('mapTargetFilter').value;if(id!=='all'){state.activeId=id;resetFilters(true);}state.mapFocus=null;if(state.tab==='mapa')renderMap();});
-on('mapRelationFilter','change',function(){if(document.getElementById('mapRelationFilter').value!=='all'){F.contact='';document.getElementById('fContact').value='';}state.mapFocus=null;if(state.tab==='mapa')renderMap();});
+on('mapTargetFilter','change',function(){var id=document.getElementById('mapTargetFilter').value;if(id!=='all'){state.activeId=id;resetFilters(true);}else{F.contact='';document.getElementById('fContact').value='';var active=activeCase();document.getElementById('filterCount').textContent=active?active.calls.filter(callPass).length+' filtradas':'';}state.mapFocus=null;if(state.tab==='mapa')renderMap();});
+on('mapRelationFilter','change',function(){if(document.getElementById('mapRelationFilter').value!=='all'||document.getElementById('mapTargetFilter').value==='all'){F.contact='';document.getElementById('fContact').value='';var active=activeCase();document.getElementById('filterCount').textContent=active?active.calls.filter(callPass).length+' filtradas':'';}state.mapFocus=null;if(state.tab==='mapa')renderMap();});
 on('selBase','change',function(){ setBasemap(); });
 on('btnFocusClear','click',function(){ state.mapFocus=null; renderMap(); });
 on('dClose','click',function(){ $('#diagModal').classList.remove('on'); });
