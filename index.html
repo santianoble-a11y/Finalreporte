@@ -1436,7 +1436,7 @@ function renderMap(){
       m.bindPopup(pointPopup(c,i,mapped.length,g,source),{maxWidth:340});
       m.bindTooltip('#'+(i+1)+' · '+fmtFC(c.fecha)+' '+(c.hora||'')+' · '+esc(g.canton||g.dir||c.cantonT||''),{direction:'top',offset:[0,-12],className:'ptool'});
       m.addTo(LY.pts);
-      focusMarkers.push(m);
+      focusMarkers[fcalls.indexOf(c)]=m;
     });
     if(document.getElementById('chkPeer').checked){
       fcalls.forEach(function(c){
