@@ -1927,8 +1927,25 @@ function downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedTarget){
     var sorted=ct.list.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);});
     var body=sorted.map(function(c){return [pdfText(fmtFecha(c.fecha)),pdfText(c.hora||'—'),c.dir==='ENTRANTE'?'ENTRANTE':(c.dir==='SALIENTE'?'SALIENTE':pdfText(c.dir)),pdfText(c.dur)+' s',pdfText(c.cantonT||(c.geoT&&c.geoT.canton)||'—'),pdfText((c.geoT&&c.geoT.dir)||'—')];});
     doc.autoTable({startY:y,head:[['FECHA','HORA','DIRECCION','DURACION','CANTON','UBICACION REGISTRADA']],body:body,theme:'grid',margin:{left:left,right:13,bottom:15,top:15},styles:{font:'helvetica',fontSize:7,cellPadding:2.2,overflow:'linebreak',textColor:[35,47,65],lineColor:line,lineWidth:.15,valign:'middle'},headStyles:{fillColor:navy,textColor:[255,255,255],fontStyle:'bold',fontSize:7},alternateRowStyles:{fillColor:[247,249,252]},columnStyles:{0:{cellWidth:23},1:{cellWidth:20},2:{cellWidth:27},3:{cellWidth:20},4:{cellWidth:32},5:{cellWidth:'auto'}},showHead:'everyPage',rowPageBreak:'avoid',didDrawPage:function(){var n=doc.internal.getNumberOfPages();doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(muted[0],muted[1],muted[2]);doc.text('CDR Explorer · '+pdfText(num),left,H-7);doc.text('Pagina '+n,right,H-7,{align:'right'});}});
-    doc.save('ficha_contacto_'+safeNum+'.pdf');toast('PDF organizado descargado: ficha_contacto_'+safeNum+'.pdf','ok');
+    var filename='ficha_contacto_'+safeNum+'.pdf';
+    var pdfBlob=doc.output('blob'),pdfUrl=URL.createObjectURL(pdfBlob);
+    showPdfActionChooser(pdfUrl,filename);
+    toast('PDF listo. Elige abrirlo en otra pestaña o descargarlo; el aplicativo permanecerá abierto.','ok');
   }catch(e){showErr(e);toast('No se pudo generar el PDF. Revisa la conexión y vuelve a intentarlo.','err');}
+}
+function showPdfActionChooser(pdfUrl,filename){
+  var old=document.getElementById('pdfActionChooser');if(old)old.remove();
+  var overlay=document.createElement('div');overlay.id='pdfActionChooser';
+  overlay.style.cssText='position:fixed;inset:0;z-index:6000;background:rgba(5,10,18,.72);display:flex;align-items:center;justify-content:center;padding:18px;font-family:system-ui,-apple-system,sans-serif';
+  var box=document.createElement('div');box.style.cssText='width:min(430px,94vw);background:#fff;color:#172033;border-radius:14px;padding:20px;box-shadow:0 16px 50px #0008';
+  var title=document.createElement('div');title.textContent='PDF listo';title.style.cssText='font-size:18px;font-weight:750;margin-bottom:6px';box.appendChild(title);
+  var desc=document.createElement('div');desc.textContent='El aplicativo seguirá abierto. Elige cómo quieres revisar la ficha:';desc.style.cssText='font-size:13px;color:#526078;margin-bottom:16px;line-height:1.45';box.appendChild(desc);
+  var actions=document.createElement('div');actions.style.cssText='display:flex;flex-direction:column;gap:9px';
+  var view=document.createElement('a');view.href=pdfUrl;view.target='_blank';view.rel='noopener';view.textContent='Abrir visor en otra pestaña';view.style.cssText='display:block;text-align:center;background:#1d4ed8;color:#fff;text-decoration:none;border-radius:8px;padding:11px 12px;font-size:14px;font-weight:700';actions.appendChild(view);
+  var download=document.createElement('a');download.href=pdfUrl;download.download=filename;download.textContent='Descargar archivo PDF';download.style.cssText='display:block;text-align:center;background:#eef2f7;color:#172033;text-decoration:none;border:1px solid #ccd5e1;border-radius:8px;padding:10px 12px;font-size:14px;font-weight:650';actions.appendChild(download);box.appendChild(actions);
+  var close=document.createElement('button');close.type='button';close.textContent='Volver al aplicativo';close.style.cssText='display:block;width:100%;margin-top:12px;background:transparent;border:0;color:#526078;padding:8px;cursor:pointer;font-size:13px';close.onclick=function(){overlay.remove();};box.appendChild(close);
+  overlay.addEventListener('click',function(e){if(e.target===overlay)overlay.remove();});overlay.appendChild(box);document.body.appendChild(overlay);
+  setTimeout(function(){try{URL.revokeObjectURL(pdfUrl);}catch(e){}},10*60*1000);
 }
 function csvCell(v){ v=String(v==null?'':v); return '"'+v.replace(/"/g,'""')+'"'; }
 function downloadCSV(calls,fname){
