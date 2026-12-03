@@ -1377,25 +1377,27 @@ function downloadKml(){
   var blob=new Blob([kml],{type:'application/vnd.google-earth.kml+xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='recorrido_reportes.kml';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1500);toast('KML descargado: incluye recorrido, primer/último reporte y posible pernocta estimada.','ok');
 }
 function downloadGraphPng(){
-  var cy=window.__cy;if(!cy){toast('Primero carga un grafo con datos.','err');return;}
+  var cy=window.__cy;
+  if(!cy){toast('Primero carga el grafo de relaciones antes de guardarlo.','err');return;}
   try{
-    var img=new Image();
-    img.onload=function(){
-      try{
-        var ratio=2,header=76,footer=86,canvas=document.createElement('canvas');
-        canvas.width=img.naturalWidth;canvas.height=img.naturalHeight+header+footer;
-        var ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
-        ctx.drawImage(img,0,header);
-        ctx.fillStyle='#142338';ctx.font='bold 26px Arial, sans-serif';ctx.textBaseline='middle';ctx.fillText('RED DE RELACIONES · CDR EXPLORER',28,header/2);
-        var y=canvas.height-footer/2, x=28;
-        function legend(color,label){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x+7,y,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#243246';ctx.font='bold 18px Arial, sans-serif';ctx.fillText(label,x+22,y);x+=ctx.measureText(label).width+58;}
-        legend('#2563eb','Entrante → objetivo');legend('#15803d','Saliente desde objetivo');legend('#f59e0b','Celular compartido');
-        var a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download='grafo_relaciones.png';document.body.appendChild(a);a.click();a.remove();toast('Imagen PNG del grafo guardada con su leyenda.','ok');
-      }catch(e){showErr(e);}
-    };
-    img.onerror=function(){toast('No se pudo preparar la imagen. Pulsa Ajustar y vuelve a intentarlo.','err');};
-    img.src=cy.png({full:true,scale:1.5,bg:'#ffffff',output:'base64uri'});
-  }catch(e){showErr(e);}
+    /* Crear y disparar la descarga dentro del clic del usuario. Evita Image.onload,
+       cuyo callback asíncrono puede perder el permiso de descarga del navegador. */
+    var png=cy.png({full:true,scale:2,bg:'#ffffff',output:'base64uri'});
+    if(typeof png!=='string'||png.indexOf('data:image/png;base64,')!==0){throw new Error('Cytoscape no devolvió una imagen PNG válida.');}
+    var encoded=png.slice(png.indexOf(',')+1),binary=atob(encoded),bytes=new Uint8Array(binary.length);
+    for(var i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    var blob=new Blob([bytes],{type:'image/png'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='grafo_relaciones.png';a.style.display='none';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);},60000);
+    toast('Descarga iniciada: grafo_relaciones.png','ok');
+  }catch(e){
+    try{
+      /* Fallback directo con el PNG de Cytoscape, también activado desde el clic. */
+      var fallback=cy.png({full:true,scale:1,bg:'#ffffff',output:'base64uri'}),link=document.createElement('a');
+      link.href=fallback;link.download='grafo_relaciones.png';link.style.display='none';document.body.appendChild(link);link.click();link.remove();
+      toast('Descarga PNG iniciada. Si el navegador la bloquea, permite las descargas para este sitio.','ok');
+    }catch(err){showErr(err);toast('No se pudo exportar el PNG; revisa que el grafo esté visible y vuelve a probar.','err');}
+  }
 }
 function renderMap(){
   var cs=activeCase();
