@@ -1155,7 +1155,7 @@ var BASEMAPS={
 function ensureMap(){
   if(map||!window.L) return;
   map=L.map('map',{zoomControl:true,preferCanvas:true}).setView([-1.2,-78.6],8);
-  LY={route:L.layerGroup().addTo(map),pts:L.layerGroup().addTo(map),sel:L.layerGroup().addTo(map),heat:null};
+  LY={route:L.layerGroup().addTo(map),pts:L.layerGroup().addTo(map),sel:L.layerGroup().addTo(map),pair:L.layerGroup().addTo(map),heat:null};
   setBasemap();
 }
 function setBasemap(){
@@ -1402,11 +1402,35 @@ function downloadGraphPng(){
     }catch(err){showErr(err);toast('No se pudo exportar el PNG; revisa que el grafo esté visible y vuelve a probar.','err');}
   }
 }
+function highlightFocusedCall(index,clickedMarker){
+  if(!state.mapFocus||!window.L||!LY)return;
+  var calls=window.__focusCalls||[],c=calls[index];if(!c)return;
+  LY.pair.clearLayers();
+  document.querySelectorAll('.callrow').forEach(function(r){r.classList.toggle('sel',+r.dataset.i===index);});
+  var tgt=focusGeoForCall(c),peer=focusPeerGeoForCall(c),points=[];
+  function coords(x){return x?[+x.loc.geo.lat,+x.loc.geo.lng]:null;}
+  var a=coords(tgt),b=coords(peer);
+  if(a){points.push(a);L.circleMarker(a,{radius:19,color:'#fff',weight:3,fillColor:'#fff',fillOpacity:0}).addTo(LY.pair);L.circleMarker(a,{radius:15,color:'#101820',weight:5,fillColor:'#101820',fillOpacity:0}).addTo(LY.pair);}
+  if(b){points.push(b);L.circleMarker(b,{radius:18,color:'#fff',weight:3,fillColor:'#fff',fillOpacity:0}).addTo(LY.pair);L.circleMarker(b,{radius:14,color:'#f59e0b',weight:4,fillColor:'#f59e0b',fillOpacity:0}).addTo(LY.pair);}
+  if(a&&b){
+    L.polyline([a,b],{color:'#081018',weight:11,opacity:.92,lineCap:'round'}).addTo(LY.pair);
+    L.polyline([a,b],{color:'#fff200',weight:6,opacity:1,lineCap:'round'}).addTo(LY.pair);
+    L.polyline([a,b],{color:'#fff',weight:1.4,opacity:.95,dashArray:'2 7'}).addTo(LY.pair);
+    var mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    var lab=L.divIcon({className:'',html:'<div style="white-space:nowrap;background:#111827;color:#fff200;border:2px solid #fff200;border-radius:14px;padding:3px 8px;font:700 11px system-ui;box-shadow:0 2px 8px #000">LLAMADA '+(index+1)+'</div>',iconSize:[100,24],iconAnchor:[50,12]});
+    L.marker(mid,{icon:lab,interactive:false,zIndexOffset:1800}).addTo(LY.pair);
+    map.fitBounds(L.latLngBounds([a,b]).pad(.45),{maxZoom:15});
+  }else if(points.length)map.setView(points[0],15);
+  var msg='<b>Llamada '+(index+1)+' de '+calls.length+'</b> · '+esc(c.dir==='SALIENTE'?'saliente':'entrante')+' · '+esc(c.hora||'');
+  if(!a||!b)msg+=' · '+(!a?'falta coordenada del objetivo':'')+(!a&&!b?' y ':'')+(!b?'falta coordenada del contacto':'');
+  toast(msg,a&&b?'ok':'err');
+  var m=clickedMarker||focusMarkers[index];if(m&&m.openPopup)m.openPopup();
+}
 function renderMap(){
   var cs=activeCase();
   if(!window.L){ $('#map').innerHTML='<div style="padding:20px;color:#5c6b80">El mapa necesita conexión (Leaflet).</div>'; renderCallList([]); return; }
   ensureMap(); setTimeout(function(){ map.invalidateSize(); },60);
-  LY.route.clearLayers(); LY.pts.clearLayers(); LY.sel.clearLayers();
+  LY.route.clearLayers(); LY.pts.clearLayers(); LY.sel.clearLayers(); if(LY.pair)LY.pair.clearLayers();
   if(LY.heat){ map.removeLayer(LY.heat); LY.heat=null; }
   focusMarkers=[];
   var focus=state.mapFocus;
@@ -1420,7 +1444,7 @@ function renderMap(){
     var allLL=[];
     document.getElementById('focusNum').textContent=focus;
     document.getElementById('focusCnt').textContent='· '+fcalls.length+' llamadas · objetivo '+targetPts.length+' con coordenadas · contacto '+peerPts.length+' con coordenadas';
-    fb.classList.add('on');cityChipsRender(fcalls);renderCallList(fcalls,true);renderLegend(null,[]);appendFocusLocationInfo(fcalls,targetPts.length,peerPts.length);
+    fb.classList.add('on');window.__focusCalls=fcalls;cityChipsRender(fcalls);renderCallList(fcalls,true);renderLegend(null,[]);appendFocusLocationInfo(fcalls,targetPts.length,peerPts.length);
     if(document.getElementById('chkRoute').checked&&targetPts.length>1){
       L.polyline(targetPts.map(function(x){return [+x.loc.geo.lat,+x.loc.geo.lng];}),{color:(cs&&cs.color)||'#2563eb',weight:2.2,dashArray:'5 5',opacity:.75}).bindTooltip('Secuencia cronológica del objetivo '+esc(cs?cs.target:''),{sticky:true}).addTo(LY.route);
     }
@@ -1428,14 +1452,14 @@ function renderMap(){
       var c=item.call,g=item.loc.geo,i=item.index,txt=String(i+1);
       var icon=L.divIcon({className:'',html:'<div style="width:25px;height:25px;border-radius:50%;background:'+(cs?cs.color:'#2563eb')+';color:#fff;font:700 11px var(--mono);display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 5px #000a">'+txt+'</div>',iconSize:[25,25],iconAnchor:[12,12]});
       var m=L.marker([+g.lat,+g.lng],{icon:icon,riseOnHover:true,zIndexOffset:500});m.bindPopup(pointPopup(c,i,fcalls.length,g,item.loc.source),{maxWidth:340});
-      m.bindTooltip('Llamada '+txt+' · Objetivo '+esc(cs?cs.target:'')+' · '+fmtFC(c.fecha)+' '+(c.hora||''),{direction:'top',offset:[0,-12],className:'ptool'});m.addTo(LY.pts);focusMarkers[i]=m;allLL.push([+g.lat,+g.lng]);
+      m.bindTooltip('Llamada '+txt+' · Objetivo '+esc(cs?cs.target:'')+' · '+fmtFC(c.fecha)+' '+(c.hora||''),{direction:'top',offset:[0,-12],className:'ptool'});m.addTo(LY.pts);m.on('click',function(){highlightFocusedCall(i,m);});focusMarkers[i]=m;allLL.push([+g.lat,+g.lng]);
     });
     if(document.getElementById('chkPeer').checked){
       peerPts.forEach(function(item){
         var c=item.call,g=item.loc.geo,i=item.index,txt=String(i+1);
         var icon=L.divIcon({className:'',html:'<div style="width:23px;height:23px;border-radius:50%;background:'+SHARED_COLOR+';color:#fff;font:700 10px var(--mono);display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 5px #000a">'+txt+'</div>',iconSize:[23,23],iconAnchor:[11,11]});
         var m=L.marker([+g.lat,+g.lng],{icon:icon,riseOnHover:true,zIndexOffset:400});m.bindPopup(pointPopup(c,i,fcalls.length,g,item.loc.source),{maxWidth:340});
-        m.bindTooltip('Llamada '+txt+' · Contacto '+esc(focus)+' · '+fmtFC(c.fecha)+' '+(c.hora||''),{direction:'top',offset:[0,-12],className:'ptool'});m.addTo(LY.sel);if(!focusMarkers[i])focusMarkers[i]=m;allLL.push([+g.lat,+g.lng]);
+        m.bindTooltip('Llamada '+txt+' · Contacto '+esc(focus)+' · '+fmtFC(c.fecha)+' '+(c.hora||''),{direction:'top',offset:[0,-12],className:'ptool'});m.addTo(LY.sel);m.on('click',function(){highlightFocusedCall(i,m);});if(!focusMarkers[i])focusMarkers[i]=m;allLL.push([+g.lat,+g.lng]);
       });
     }
     if(document.getElementById('chkRoute').checked&&document.getElementById('chkPeer').checked&&peerPts.length>1){
@@ -1559,19 +1583,14 @@ function renderCallList(calls,focusMode){
     r.addEventListener('click',function(){
       try{
         var i=+r.dataset.i;
-        if(state.mapFocus){
-          var m=focusMarkers[i];
-          if(m){ map.panTo(m.getLatLng()); m.openPopup(); }
-          document.querySelectorAll('.callrow').forEach(function(x){ x.classList.remove('sel'); });
-          r.classList.add('sel');
-        } else selectCall(calls[i],false,r);
+        if(state.mapFocus){highlightFocusedCall(i);} else selectCall(calls[i],false,r);
       }catch(e){ showErr(e); }
     });
   });
 }
 function selectCall(c,fromMap,rowEl){
   if(!window.L||!LY||state.mapFocus) return;
-  LY.sel.clearLayers();
+  LY.sel.clearLayers(); if(LY.pair)LY.pair.clearLayers();
   function pop(g,rol){
     return '<div class="pnum">'+(rol==='O'?'ORIGEN (llamante)':'DESTINO (receptor)')+'</div>'+
     (g.dir?'<div class="psub">'+esc(g.dir)+'</div>':'')+
@@ -1629,7 +1648,7 @@ function focusContactOnMap(num){
 }
 function clearMapSel(){
   state.mapFocus=null;
-  if(window.L&&LY) LY.sel.clearLayers();
+  if(window.L&&LY){LY.sel.clearLayers();if(LY.pair)LY.pair.clearLayers();}
   document.querySelectorAll('.callrow').forEach(function(r){ r.classList.remove('sel'); });
   if(state.tab==='mapa') renderMap();
 }
