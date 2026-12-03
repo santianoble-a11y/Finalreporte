@@ -303,18 +303,23 @@ table.mcalls td{padding:4px 7px;border-bottom:1px solid #1a2029;font-family:var(
     </div>
   </section>
   <section class="panel" id="p-grafo">
+    <div class="graph-topbar">
+      <strong style="color:#152238">Red de relaciones</strong>
+      <label style="font-size:11px;color:#475569">Contactos por objetivo
+        <select id="selGraphLimit" style="margin-left:5px"><option value="24" selected>24 principales</option><option value="40">40 principales</option><option value="60">60 principales</option><option value="all">Todos</option></select>
+      </label>
+      <label class="tgl" style="color:#475569"><input type="checkbox" id="chkShared"/> Solo números compartidos</label>
+      <button id="btnRelayout" style="font-size:11px;padding:5px 9px">Reorganizar</button>
+      <button id="btnFit" style="font-size:11px;padding:5px 9px">Ajustar</button>
+      <button id="btnPng" class="primary" style="font-size:11px;padding:6px 10px">⬇ Guardar imagen PNG</button>
+      <span class="hint">Rueda para acercar · arrastra para explorar</span>
+    </div>
     <div id="cy"></div>
     <div class="cy-bar">
-      <span class="key"><span class="sw" style="background:var(--green)"></span><b>Objetivo 1</b></span>
-      <span class="key"><span class="sw" style="background:var(--lila)"></span><b>Objetivo 2</b></span>
-      <span class="key"><span class="sw" style="background:var(--amber)"></span><b>Celular compartido</b> — conectado con ambos</span>
-      <span style="color:var(--tx3)">Pasa el cursor por un celular para iluminar sus conexiones</span>
-      <div style="flex:1"></div>
-      <label class="tgl"><input type="checkbox" id="chkShared"/> Solo vínculos compartidos</label>
-      <button id="btnRelayout" style="font-size:11px;padding:4px 10px">Reorganizar</button>
-      <button id="btnFit" style="font-size:11px;padding:4px 10px">Ajustar</button>
-      <button id="btnPng" class="primary" style="font-size:11px;padding:4px 10px">⬇ PNG</button>
-      <span style="font-size:10px;color:var(--tx3)">Arrastra nodos para moverlos · rueda para acercar</span>
+      <span class="key"><span class="sw" style="background:#2563eb"></span><b>→ Entrante</b> hacia el objetivo</span>
+      <span class="key"><span class="sw" style="background:#15803d"></span><b>→ Saliente</b> desde el objetivo</span>
+      <span class="key"><span class="sw" style="background:#f59e0b"></span><b>Celular compartido</b></span>
+      <span style="font-size:10px;color:#94a3b8">Pasa sobre un teléfono para destacar sus enlaces</span>
     </div>
   </section>
   <section class="panel" id="p-contactos">
@@ -1371,7 +1376,27 @@ function downloadKml(){
   var kml='<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Recorrido de reportes telefónicos</name>'+features.join('')+'</Document></kml>';
   var blob=new Blob([kml],{type:'application/vnd.google-earth.kml+xml;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='recorrido_reportes.kml';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},1500);toast('KML descargado: incluye recorrido, primer/último reporte y posible pernocta estimada.','ok');
 }
-function downloadGraphPng(){var cy=window.__cy;if(!cy){toast('Primero carga un grafo con datos.','err');return;}try{var a=document.createElement('a');a.href=cy.png({full:true,scale:2,bg:'#ffffff',output:'base64uri'});a.download='grafo_relaciones.png';a.click();}catch(e){showErr(e);}}
+function downloadGraphPng(){
+  var cy=window.__cy;if(!cy){toast('Primero carga un grafo con datos.','err');return;}
+  try{
+    var img=new Image();
+    img.onload=function(){
+      try{
+        var ratio=2,header=76,footer=86,canvas=document.createElement('canvas');
+        canvas.width=img.naturalWidth;canvas.height=img.naturalHeight+header+footer;
+        var ctx=canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,0,header);
+        ctx.fillStyle='#142338';ctx.font='bold 26px Arial, sans-serif';ctx.textBaseline='middle';ctx.fillText('RED DE RELACIONES · CDR EXPLORER',28,header/2);
+        var y=canvas.height-footer/2, x=28;
+        function legend(color,label){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x+7,y,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#243246';ctx.font='bold 18px Arial, sans-serif';ctx.fillText(label,x+22,y);x+=ctx.measureText(label).width+58;}
+        legend('#2563eb','Entrante → objetivo');legend('#15803d','Saliente desde objetivo');legend('#f59e0b','Celular compartido');
+        var a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download='grafo_relaciones.png';document.body.appendChild(a);a.click();a.remove();toast('Imagen PNG del grafo guardada con su leyenda.','ok');
+      }catch(e){showErr(e);}
+    };
+    img.onerror=function(){toast('No se pudo preparar la imagen. Pulsa Ajustar y vuelve a intentarlo.','err');};
+    img.src=cy.png({full:true,scale:2,bg:'#ffffff',output:'base64uri'});
+  }catch(e){showErr(e);}
+}
 function renderMap(){
   var cs=activeCase();
   if(!window.L){ $('#map').innerHTML='<div style="padding:20px;color:#5c6b80">El mapa necesita conexión (Leaflet).</div>'; renderCallList([]); return; }
@@ -1595,60 +1620,81 @@ function clearMapSel(){
 }
 function renderGraph(){
   var el=document.getElementById('cy');
-  if(!window.cytoscape){ el.innerHTML='<div style="padding:30px;color:#5c6b80">El grafo necesita conexión (Cytoscape).</div>'; return; }
-  if(window.__cy){ window.__cy.destroy(); window.__cy=null; }
-  if(!state.cases.length){ el.innerHTML='<div style="padding:30px;color:#5c6b80">Sin datos.</div>'; return; }
+  if(!window.cytoscape){el.innerHTML='<div style="padding:30px;color:#5c6b80">El grafo necesita conexión (Cytoscape).</div>';return;}
+  if(window.__cy){window.__cy.destroy();window.__cy=null;}
+  if(!state.cases.length){el.innerHTML='<div style="padding:30px;color:#5c6b80">Sin datos.</div>';return;}
   var onlyShared=document.getElementById('chkShared').checked&&state.cases.length>1;
-  var sh=sharedNumbers();
-  var nodes=new Map(),edges=[];
+  var rawLimit=document.getElementById('selGraphLimit').value;
+  var limit=rawLimit==='all'?Infinity:Math.max(1,+rawLimit||24);
+  var sharedSet=sharedNumbers(),selectedByCase=new Map(),selectedUnion=new Set();
   state.cases.forEach(function(cs){
-    nodes.set('T:'+cs.id,{id:'T:'+cs.id,label:'OBJETIVO '+(state.cases.indexOf(cs)+1)+'\n'+cs.target,color:cs.color,cls:'target',width:142,height:82});
-    cs.contacts.forEach(function(ct,num){
-      if(onlyShared&&!sh[num]) return;
-      var nid='C:'+num,phoneWidth=100,phoneHeight=70;
-      var ex=nodes.get(nid);
-      if(ex){ ex.cls='shared'; ex.color=SHARED_COLOR; ex.width=phoneWidth; ex.height=phoneHeight; }
-      else nodes.set(nid,{id:nid,label:num,color:(sh[num]?SHARED_COLOR:darken(cs.color,.42)),cls:(sh[num]?'shared':'contact'),width:phoneWidth,height:phoneHeight});
-      edges.push({source:'T:'+cs.id,target:nid,w:Math.min(10,1+Math.sqrt(Math.max(1,ct.min))/1.8),color:cs.color,shared:!!sh[num]});
+    var list=Array.from(cs.contacts.values()).sort(function(a,b){return b.calls-a.calls||String(a.num).localeCompare(String(b.num));});
+    var chosen=list.slice(0,limit).map(function(ct){return ct.num;});
+    chosen.forEach(function(num){selectedUnion.add(num);});selectedByCase.set(cs.id,new Set(chosen));
+  });
+  /* If a shared number makes the cut for either target, retain its matching link to the other. */
+  state.cases.forEach(function(cs){
+    selectedUnion.forEach(function(num){if(sharedSet[num]&&cs.contacts.has(num))selectedByCase.get(cs.id).add(num);});
+  });
+  var nodes=new Map(),edges=[];
+  state.cases.forEach(function(cs,caseIndex){
+    nodes.set('T:'+cs.id,{id:'T:'+cs.id,label:'OBJETIVO '+(caseIndex+1)+'\n'+cs.target,color:cs.color,cls:'target',width:148,height:76});
+    selectedByCase.get(cs.id).forEach(function(num){
+      var ct=cs.contacts.get(num);if(!ct||(onlyShared&&!sharedSet[num]))return;
+      var id='C:'+num,cls=sharedSet[num]?'shared':'contact';
+      if(!nodes.has(id))nodes.set(id,{id:id,label:num,color:sharedSet[num]?'#f59e0b':cs.color,cls:cls,width:42,height:48,number:num});
+      if(ct.inC>0)edges.push({id:'E:IN:'+cs.id+':'+num,source:id,target:'T:'+cs.id,kind:'inbound',calls:ct.inC,number:num,caseId:cs.id});
+      if(ct.outC>0)edges.push({id:'E:OUT:'+cs.id+':'+num,source:'T:'+cs.id,target:id,kind:'outbound',calls:ct.outC,number:num,caseId:cs.id});
+      /* Fallback for legacy/partial parsers which only populated total calls. */
+      if(!ct.inC&&!ct.outC&&ct.calls>0)edges.push({id:'E:ALL:'+cs.id+':'+num,source:'T:'+cs.id,target:id,kind:'outbound',calls:ct.calls,number:num,caseId:cs.id});
     });
   });
-  /* Radial y determinista: objetivos separados, contactos exclusivos alrededor y compartidos entre ellos. */
-  var positions={},tot=state.cases.length,spacing=1160,centers={};
-  state.cases.forEach(function(cs,i){centers['T:'+cs.id]={x:(i-(tot-1)/2)*spacing,y:0};positions['T:'+cs.id]=centers['T:'+cs.id];});
-  state.cases.forEach(function(cs){
-    var target='T:'+cs.id,exclusive=edges.filter(function(e){return e.source===target&&!e.shared;}),origin=centers[target];
-    exclusive.forEach(function(e,i){var ring=Math.floor(i/20),at=i%20,n=Math.min(20,exclusive.length-ring*20),r=230+ring*105,a=2*Math.PI*at/Math.max(1,n)-Math.PI/2;positions[e.target]={x:origin.x+Math.cos(a)*r,y:origin.y+Math.sin(a)*r};});
+  var caseItems=state.cases.map(function(cs){return {cs:cs,ids:Array.from(selectedByCase.get(cs.id)).filter(function(num){return nodes.has('C:'+num)&&!sharedSet[num];})};});
+  var maxR=190;
+  caseItems.forEach(function(item){var count=item.ids.length,remaining=count,ring=0;while(remaining>0){var cap=12;remaining-=cap;if(remaining>0)ring++;}maxR=Math.max(maxR,190+ring*108);});
+  var spacing=2*(maxR+295),centers={};
+  state.cases.forEach(function(cs,i){centers[cs.id]={x:(i-(state.cases.length-1)/2)*spacing,y:0};});
+  var positions={};
+  state.cases.forEach(function(cs,i){positions['T:'+cs.id]=centers[cs.id];});
+  caseItems.forEach(function(item){
+    var center=centers[item.cs.id], ids=item.ids, ring=0, at=0, remaining=ids.length;
+    while(remaining>0){
+      var cap=Math.min(12,remaining),radius=190+ring*108;
+      for(var j=0;j<cap;j++){
+        var angle=-Math.PI/2+2*Math.PI*j/cap;
+        positions['C:'+ids[at]]={x:center.x+Math.cos(angle)*radius,y:center.y+Math.sin(angle)*radius};at++;
+      }
+      remaining-=cap;ring++;
+    }
   });
-  var shared=Array.from(nodes.values()).filter(function(n){return n.cls==='shared';});
-  shared.forEach(function(n,i){var links=edges.filter(function(e){return e.target===n.id;}),x=0,y=0;links.forEach(function(e){x+=centers[e.source].x;y+=centers[e.source].y;});positions[n.id]={x:x/links.length,y:y/links.length+(i-(shared.length-1)/2)*112};});
-  var phoneIcon='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 32"><rect x="4.5" y="1.5" width="15" height="29" rx="3" fill="#f4f8fc" stroke="#344e68" stroke-width="2"/><path d="M9 5h6" stroke="#344e68" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="26.5" r="1.2" fill="#344e68"/></svg>');
+  var sharedNodes=Array.from(nodes.values()).filter(function(n){return n.cls==='shared';});
+  sharedNodes.forEach(function(n,i){
+    var linked=state.cases.filter(function(cs){return cs.contacts.has(n.number)&&selectedByCase.get(cs.id).has(n.number);});
+    var avg=linked.reduce(function(sum,cs){return sum+centers[cs.id].x;},0)/(linked.length||1);
+    positions[n.id]={x:avg,y:(i-(sharedNodes.length-1)/2)*105};
+  });
+  function phoneSvg(color){return 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 46"><rect x="5" y="2" width="22" height="42" rx="5" fill="#fff" stroke="'+color+'" stroke-width="3"/><path d="M12 7h8" stroke="'+color+'" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="38" r="1.8" fill="'+color+'"/></svg>');}
+  var iconObj={};nodes.forEach(function(n){iconObj[n.id]=n.cls==='shared'?phoneSvg('#d18a00'):phoneSvg(n.color);});
   el.innerHTML='';
-  window.__cy=cytoscape({container:el,wheelSensitivity:.2,
-    elements:[
-      ...Array.from(nodes.values()).map(function(n){ return {data:{id:n.id,label:n.label,color:n.color,width:n.width,height:n.height,phone:phoneIcon},classes:n.cls,position:positions[n.id]||{x:0,y:0}}; }),
-      ...edges.map(function(e){ return {data:{...e},classes:e.shared?'shared':''}; })
-    ],
-    style:[
-      {selector:'node',style:{'background-color':'data(color)','label':'data(label)','color':'#14263b','font-size':10,'font-family':'monospace','font-weight':'bold','text-valign':'bottom','text-margin-y':12,'text-background-color':'#ffffff','text-background-opacity':.97,'text-background-padding':3,'text-wrap':'none','min-zoomed-font-size':8,'width':'data(width)','height':'data(height)','border-width':1.6,'border-color':'#27374d','shape':'round-rectangle','background-image':'data(phone)','background-fit':'contain','background-width':24,'background-height':32,'background-position-x':'50%','background-position-y':'35%'}},
-      {selector:'node.target',style:{'border-width':3,'border-color':'#26354b','font-weight':'bold','font-size':11,'background-width':28,'background-height':36}},
-      {selector:'node.shared',style:{'border-width':3,'border-color':'#d18a00','background-color':'#f2a900','background-width':25,'background-height':34}},
-      {selector:'edge',style:{'width':1.7,'line-color':'data(color)','curve-style':'bezier','control-point-step-size':32,'opacity':.55,'line-outline-color':'#ffffff','line-outline-width':1}},
-      {selector:'edge.shared',style:{'width':2.6,'line-style':'solid','opacity':.9}},
-      {selector:'node.dimmed, edge.dimmed',style:{'opacity':.1}}
-    ],
-    layout:{name:'preset',fit:true,padding:55},
-    userZoomingEnabled:true,userPanningEnabled:true,userNodeSelectionEnabled:true,boxSelectionEnabled:true,autoungrabify:false,autounselectify:false
-  });
-  window.__cy.on('mouseover','node',function(evt){
-    window.__cy.elements().addClass('dimmed');
-    evt.target.closedNeighborhood().removeClass('dimmed');
-  });
-  window.__cy.on('mouseout','node',function(){ window.__cy.elements().removeClass('dimmed'); });
-  window.__cy.on('tap','node',function(evt){
-    var id=evt.target.id();
-    if(id.indexOf('C:')===0) openContact(id.slice(2));
-  });
+  window.__cy=cytoscape({container:el,wheelSensitivity:.25,elements:[
+    ...Array.from(nodes.values()).map(function(n){return {data:{id:n.id,label:n.label,color:n.color,width:n.width,height:n.height,phone:iconObj[n.id]},classes:n.cls,position:positions[n.id]||{x:0,y:0}};}),
+    ...edges.map(function(e){return {data:{...e,curve:e.kind==='inbound'?26:-26},classes:e.kind};})
+  ],style:[
+    {selector:'node',style:{'label':'data(label)','color':'#162338','font-size':10,'font-family':'monospace','font-weight':'bold','text-valign':'bottom','text-margin-y':9,'text-background-color':'#fff','text-background-opacity':.96,'text-background-padding':2,'text-wrap':'none','min-zoomed-font-size':8,'width':'data(width)','height':'data(height)','shape':'round-rectangle','background-color':'#fff','background-opacity':0,'border-width':0,'background-image':'data(phone)','background-fit':'contain','background-width':27,'background-height':38,'background-position-x':'50%','background-position-y':'40%'}},
+    {selector:'node.target',style:{'label':'data(label)','color':'#fff','font-size':11,'text-valign':'center','text-halign':'center','text-margin-y':0,'text-background-opacity':0,'background-color':'data(color)','background-opacity':1,'shape':'round-rectangle','width':148,'height':76,'border-width':3,'border-color':'#25334b','background-image':'none','padding':'8px'}},
+    {selector:'node.shared',style:{'background-width':29,'background-height':40,'z-index':20}},
+    {selector:'edge',style:{'width':function(ele){return Math.min(4,1.7+Math.sqrt(ele.data('calls'))*.28);},'line-color':'data(color)','target-arrow-color':'data(color)','target-arrow-shape':'triangle','target-arrow-fill':'filled','arrow-scale':.9,'curve-style':'unbundled-bezier','control-point-distances':'data(curve)','control-point-weights':.5,'opacity':.78,'line-outline-color':'#fff','line-outline-width':1}},
+    {selector:'edge.inbound',style:{'line-color':'#2563eb','target-arrow-color':'#2563eb'}},
+    {selector:'edge.outbound',style:{'line-color':'#15803d','target-arrow-color':'#15803d'}},
+    {selector:'node.dimmed, edge.dimmed',style:{'opacity':.08}},
+    {selector:'node.highlight',style:{'opacity':1,'z-index':30,'border-width':3}},
+    {selector:'edge.highlight',style:{'opacity':1,'z-index':30,'width':3.2}}
+  ],layout:{name:'preset',fit:true,padding:55},userZoomingEnabled:true,userPanningEnabled:true,userNodeSelectionEnabled:true,boxSelectionEnabled:true,autoungrabify:false,autounselectify:false});
+  window.__cy.on('mouseover','node',function(evt){window.__cy.elements().addClass('dimmed');evt.target.closedNeighborhood().removeClass('dimmed').addClass('highlight');});
+  window.__cy.on('mouseout','node',function(){window.__cy.elements().removeClass('dimmed highlight');});
+  window.__cy.on('tap','node',function(evt){var id=evt.target.id();if(id.indexOf('C:')===0)openContact(id.slice(2));});
 }
+
 function renderContactsTab(){
   var cs=activeCase(),w=$('#ctTableWrap');
   if(!cs){ w.innerHTML=''; return; }
@@ -1914,7 +1960,7 @@ on('selColor','change',function(){ colorMode=$('#selColor').value; F.loc=''; if(
 on('chkRoute','change',function(){ if(state.tab==='mapa') renderMap(); });
 on('chkPeer','change',function(){ if(state.tab==='mapa') renderMap(); });
 on('chkHeat','change',function(){ if(state.tab==='mapa') renderMap(); });
-on('chkShared','change',function(){ if(state.tab==='grafo') renderGraph(); });
+on('chkShared','change',function(){ if(state.tab==='grafo') renderGraph(); }); on('selGraphLimit','change',function(){ if(state.tab==='grafo') renderGraph(); });
 on('btnRelayout','click',function(){ renderGraph(); });
 on('btnFit','click',function(){ if(window.__cy) window.__cy.fit(undefined,40); }); on('btnPng','click',downloadGraphPng); on('btnKml','click',downloadKml);
 on('ctSearch','input',function(){ renderContactsTab(); });
