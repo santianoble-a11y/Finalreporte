@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>CDR Explorer — Análisis de Reportes Telefónicos</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js" crossorigin="anonymous"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" crossorigin="anonymous"></script>
@@ -1876,10 +1878,58 @@ function openContact(num){
     '<div class="msec"><h4>Horario de actividad</h4><div class="hoursbars">'+bars+'</div><div class="hours-lbl">'+lbls+'</div></div>'+
     '<div class="msec"><h4>Detalle ('+Math.min(300,ct.list.length)+' de '+ct.list.length+')</h4>'+
     '<div class="mscroll"><table class="mcalls"><thead><tr><th>Fecha</th><th>Hora</th><th>Dir</th><th>Dur</th><th>Cantón</th><th>Ubicación</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>'+
-    '<div class="mfoot"><button class="primary" id="mMap">📍 Ver ubicaciones en el mapa</button><button id="mCsv">Exportar CSV</button></div>';
+    '<div class="mfoot"><button class="primary" id="mMap">📍 Ver ubicaciones en el mapa</button><button id="mPdf">Exportar PDF ordenado</button><button id="mCsv">Descargar CSV</button></div>';
   document.getElementById('ctModal').classList.add('on');
   document.getElementById('mMap').onclick=function(){ document.getElementById('ctModal').classList.remove('on'); if(state.activeId!==cs.id){state.activeId=cs.id;resetFilters(true);renderHeaderInfo();renderCaseChips();renderContactsTab();} focusContactOnMap(num); };
+  document.getElementById('mPdf').onclick=function(){ downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedCase.target); };
   document.getElementById('mCsv').onclick=function(){ downloadCSV(ct.list,'contacto_'+num+'.csv'); };
+}
+function pdfText(v){return String(v==null?'—':v).replace(/[\u0000-\u001f]/g,' ').trim()||'—';}
+function downloadContactPDF(cs,ct,num,isObj,fromOtherCase,requestedTarget){
+  try{
+    if(!window.jspdf||!window.jspdf.jsPDF){toast('No se cargó el generador PDF. Revisa tu conexión y vuelve a intentar.','err');return;}
+    var PDF=window.jspdf.jsPDF,doc=new PDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+    var W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),left=13,right=W-13;
+    var navy=[20,34,56],blue=[37,99,235],muted=[89,103,124],light=[241,245,249],line=[213,220,230];
+    function section(title,y){doc.setFillColor(blue[0],blue[1],blue[2]);doc.roundedRect(left,y,2,6,1,1,'F');doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(navy[0],navy[1],navy[2]);doc.text(title,left+5,y+4.6);return y+9;}
+    function pill(label,value,x,y,w){doc.setFillColor(light[0],light[1],light[2]);doc.setDrawColor(line[0],line[1],line[2]);doc.roundedRect(x,y,w,16,2,2,'FD');doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(navy[0],navy[1],navy[2]);doc.text(pdfText(value),x+3,y+7.2,{maxWidth:w-6});doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(muted[0],muted[1],muted[2]);doc.text(label,x+3,y+12.5);}
+    var safeNum=String(num).replace(/[^0-9A-Za-z_-]/g,'_');
+    doc.setFillColor(navy[0],navy[1],navy[2]);doc.rect(0,0,W,26,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(255,255,255);doc.text('FICHA DE ANALISIS DE CONTACTO',left,11);
+    doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(220,230,242);doc.text('Reporte CDR Explorer  |  Objetivo: '+pdfText(cs.target),left,19);
+    doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(255,255,255);doc.text(pdfText(num),right,15,{align:'right'});
+    var y=32;
+    if(fromOtherCase){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(muted[0],muted[1],muted[2]);doc.text('Este numero se muestra asociado al objetivo '+pdfText(cs.target)+' (objetivo seleccionado: '+pdfText(requestedTarget)+').',left,y);y+=6;}
+    y=section('RESUMEN',y);
+    var gap=3,usable=right-left,w=(usable-gap*4)/5;
+    pill('Llamadas',ct.calls,left,y,w);pill('Duracion total (min)',fmtMin(ct.min),left+(w+gap),y,w);pill('Entrantes',ct.inC,left+2*(w+gap),y,w);pill('Salientes',ct.outC,left+3*(w+gap),y,w);pill('Primera / ultima',fmtFC(ct.first)+' / '+fmtFC(ct.last),left+4*(w+gap),y,w);
+    y+=22;
+    var colW=(usable-gap)/2;
+    y=section('IMEI / IMSI Y UBICACIONES FRECUENTES',y);
+    doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(navy[0],navy[1],navy[2]);doc.text('IMEI',left,y);doc.text('IMSI',left+colW+gap,y);
+    doc.setFont('helvetica','normal');doc.setFontSize(7.2);doc.setTextColor(muted[0],muted[1],muted[2]);
+    function mapEntries(m){return Array.from(m.entries()).map(function(e){return pdfText(e[0])+' (x'+e[1]+')';}).join('  |  ')||'—';}
+    var imei=doc.splitTextToSize(mapEntries(ct.imeis),colW-2),imsi=doc.splitTextToSize(mapEntries(ct.imsis),colW-2);
+    doc.text(imei,left,y+4);doc.text(imsi,left+colW+gap,y+4);
+    y+=Math.max(8,Math.max(imei.length,imsi.length)*3.5+5);
+    doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(navy[0],navy[1],navy[2]);doc.text('Ubicaciones frecuentes',left,y);
+    var geoLines=Array.from(ct.geos.entries()).sort(function(a,b){return b[1]-a[1];}).map(function(e){var p=e[0].split('|');return (p[1]&&p[1]!=='—'?p[1]:p[0])+' / '+p[0]+' (x'+e[1]+')';});
+    doc.setFont('helvetica','normal');doc.setFontSize(7.2);doc.setTextColor(muted[0],muted[1],muted[2]);
+    var geoText=doc.splitTextToSize(geoLines.join('  |  ')||'—',usable);doc.text(geoText,left,y+4);
+    y+=Math.max(9,geoText.length*3.5+5);
+    y=section('HORARIO DE ACTIVIDAD',y);
+    var maxH=Math.max(1,Math.max.apply(null,ct.hours)),chartY=y+13,chartH=12,chartW=usable/24;
+    doc.setDrawColor(line[0],line[1],line[2]);doc.line(left,chartY,left+usable,chartY);
+    ct.hours.forEach(function(v,h){var bh=Math.max(v?1:0,(v/maxH)*chartH);doc.setFillColor(h<6?192:blue[0],h<6?38:blue[1],h<6?211:blue[2]);if(v)doc.rect(left+h*chartW+0.5,chartY-bh,Math.max(1,chartW-1),bh,'F');});
+    doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.setTextColor(muted[0],muted[1],muted[2]);
+    for(var h=0;h<24;h+=3)doc.text(String(h).padStart(2,'0')+':00',left+h*chartW,chartY+4);
+    y=chartY+9;
+    y=section('DETALLE DE LLAMADAS ('+ct.list.length+' REGISTROS)',y);
+    var sorted=ct.list.slice().sort(function(a,b){return (a.ts||0)-(b.ts||0);});
+    var body=sorted.map(function(c){return [pdfText(fmtFecha(c.fecha)),pdfText(c.hora||'—'),c.dir==='ENTRANTE'?'ENTRANTE':(c.dir==='SALIENTE'?'SALIENTE':pdfText(c.dir)),pdfText(c.dur)+' s',pdfText(c.cantonT||(c.geoT&&c.geoT.canton)||'—'),pdfText((c.geoT&&c.geoT.dir)||'—')];});
+    doc.autoTable({startY:y,head:[['FECHA','HORA','DIRECCION','DURACION','CANTON','UBICACION REGISTRADA']],body:body,theme:'grid',margin:{left:left,right:13,bottom:15,top:15},styles:{font:'helvetica',fontSize:7,cellPadding:2.2,overflow:'linebreak',textColor:[35,47,65],lineColor:line,lineWidth:.15,valign:'middle'},headStyles:{fillColor:navy,textColor:[255,255,255],fontStyle:'bold',fontSize:7},alternateRowStyles:{fillColor:[247,249,252]},columnStyles:{0:{cellWidth:23},1:{cellWidth:20},2:{cellWidth:27},3:{cellWidth:20},4:{cellWidth:32},5:{cellWidth:'auto'}},showHead:'everyPage',rowPageBreak:'avoid',didDrawPage:function(){var n=doc.internal.getNumberOfPages();doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(muted[0],muted[1],muted[2]);doc.text('CDR Explorer · '+pdfText(num),left,H-7);doc.text('Pagina '+n,right,H-7,{align:'right'});}});
+    doc.save('ficha_contacto_'+safeNum+'.pdf');toast('PDF organizado descargado: ficha_contacto_'+safeNum+'.pdf','ok');
+  }catch(e){showErr(e);toast('No se pudo generar el PDF. Revisa la conexión y vuelve a intentarlo.','err');}
 }
 function csvCell(v){ v=String(v==null?'':v); return '"'+v.replace(/"/g,'""')+'"'; }
 function downloadCSV(calls,fname){
